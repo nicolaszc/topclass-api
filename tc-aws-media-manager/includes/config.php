@@ -1,0 +1,53 @@
+<?php
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+/**
+ * Devuelve la configuración del gestor de medios AWS de forma desacoplada.
+ */
+function mp_media_get_config() {
+    if (function_exists('mp_site_get_brand_slug')) {
+        $site_slug = mp_site_get_brand_slug();
+    } else {
+        $site_slug = defined('MP_SITE_SLUG') ? sanitize_title((string) MP_SITE_SLUG) : 'default';
+    }
+
+    if (function_exists('mp_site_get_s3_env_prefix')) {
+        $s3_env_prefix = mp_site_get_s3_env_prefix();
+    } else {
+        $raw_env       = defined('MP_S3_ENV_PREFIX') ? trim((string) MP_S3_ENV_PREFIX, '/') : '';
+        $s3_env_prefix = $raw_env !== '' ? $raw_env . '/' : '';
+    }
+
+    if (function_exists('mp_site_get_api_namespace')) {
+        $api_namespace = mp_site_get_api_namespace();
+    } else {
+        $api_namespace = defined('MP_API_NAMESPACE') ? trim((string) MP_API_NAMESPACE, '/') : 'mp/v1';
+    }
+
+    $cloudfront_domain = defined('MP_CLOUDFRONT_DOMAIN')
+        ? rtrim((string) MP_CLOUDFRONT_DOMAIN, '/')
+        : 'https://cdn.topclassclub.com';
+
+    $preview_token = '';
+    if (defined('MP_PREVIEW_API_TOKEN')) {
+        $preview_token = (string) MP_PREVIEW_API_TOKEN;
+    } elseif (defined('TOPCLASS_PREVIEW_API_TOKEN')) {
+        $preview_token = (string) TOPCLASS_PREVIEW_API_TOKEN;
+    }
+
+    return array(
+        'site_slug'               => $site_slug !== '' ? $site_slug : 'default',
+        's3_env_prefix'           => $s3_env_prefix,
+        'cloudfront_domain'       => $cloudfront_domain,
+        'api_namespace'           => $api_namespace !== '' ? $api_namespace : 'mp/v1',
+        'enable_secure_streaming' => defined('MP_ENABLE_SECURE_STREAMING') && MP_ENABLE_SECURE_STREAMING,
+        'preview_api_token'       => $preview_token,
+        'thumb_size_name'         => 'card-thumb',
+        'thumb_width'             => 300,
+        'thumb_height'            => 400,
+        'vendor_taxonomy'         => defined('MP_VENDOR_TAXONOMY') ? (string) MP_VENDOR_TAXONOMY : 'wcpv_product_vendors',
+    );
+}
