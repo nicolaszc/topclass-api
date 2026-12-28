@@ -5,8 +5,8 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Base para la fase de exportación a JSON plano (local/S3) vía cron o webhook.
- * Por ahora únicamente arma los payloads en memoria reutilizando queries.php.
+ * Foundation for flat JSON snapshot export (local/S3) via cron or webhook.
+ * Currently builds snapshot payloads in memory reusing queries.php.
  */
 function mp_providers_build_snapshot_payloads() {
     return array(

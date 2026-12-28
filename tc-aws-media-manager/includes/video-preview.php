@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Valida el token privado enviado por el job de AWS Lambda.
+ * Validates the private token sent by the AWS Lambda job.
  */
 function mp_media_preview_api_permission($request) {
     $config   = mp_media_get_config();
@@ -20,7 +20,7 @@ function mp_media_preview_api_permission($request) {
 }
 
 /**
- * Guarda la URL pública de preview y duración en el producto.
+ * Saves the public preview URL and video duration on the product.
  */
 function mp_media_save_video_preview_meta($request) {
     $config      = mp_media_get_config();
@@ -29,7 +29,7 @@ function mp_media_save_video_preview_meta($request) {
     $duration_ms = absint($request->get_param('duration_ms'));
 
     if (!$product_id || get_post_type($product_id) !== 'product') {
-        return new WP_Error('invalid_product', 'El producto no existe.', array('status' => 400));
+        return new WP_Error('invalid_product', 'Product does not exist.', array('status' => 400));
     }
 
     $expected_host = strtolower((string) wp_parse_url($config['cloudfront_domain'], PHP_URL_HOST));
@@ -37,17 +37,17 @@ function mp_media_save_video_preview_meta($request) {
     $url_scheme    = wp_parse_url($preview_url, PHP_URL_SCHEME);
 
     if (!$preview_url || $url_scheme !== 'https' || ($expected_host !== '' && $url_host !== $expected_host)) {
-        return new WP_Error('invalid_preview_url', 'La URL del preview no es válida.', array('status' => 400));
+        return new WP_Error('invalid_preview_url', 'Invalid preview URL.', array('status' => 400));
     }
 
     if ($duration_ms < 1) {
-        return new WP_Error('invalid_duration', 'La duración debe ser mayor que cero.', array('status' => 400));
+        return new WP_Error('invalid_duration', 'Duration must be greater than zero.', array('status' => 400));
     }
 
     update_post_meta($product_id, '_mp_preview_url', $preview_url);
     update_post_meta($product_id, '_mp_video_duration_ms', $duration_ms);
 
-    // Compatibilidad temporal mientras migran los sitios existentes.
+    // Temporary backwards compatibility while legacy sites migrate.
     update_post_meta($product_id, '_topclass_preview_url', $preview_url);
     update_post_meta($product_id, '_topclass_video_duration_ms', $duration_ms);
 
@@ -79,7 +79,7 @@ add_action('rest_api_init', function () {
 });
 
 /**
- * Metabox de solo lectura en productos para revisar el preview guardado.
+ * Read-only product sidebar metabox displaying the saved preview video.
  */
 function mp_media_render_video_preview_metabox($post) {
     $preview_url = get_post_meta($post->ID, '_mp_preview_url', true);

@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Registra el tamaño de thumbnail único usado en cards y galerías (sin watermark en S3).
+ * Registers the single thumbnail size used in cards and galleries (kept watermark-free in S3).
  */
 function mp_media_register_image_sizes() {
     $config = mp_media_get_config();
@@ -24,8 +24,8 @@ if (did_action('after_setup_theme')) {
 }
 
 /**
- * Conserva únicamente el tamaño card-thumb (300x400) además del original,
- * evitando generar y subir tamaños intermedios innecesarios a S3.
+ * Keeps only card-thumb (300x400) alongside the original image,
+ * preventing unnecessary intermediate sizes from being generated and uploaded to S3.
  */
 function mp_media_filter_intermediate_sizes($sizes) {
     $config     = mp_media_get_config();
@@ -42,7 +42,7 @@ function mp_media_filter_intermediate_sizes($sizes) {
         }
     }
 
-    // Respaldo por si el tamaño registrado no vino en el arreglo inicial.
+    // Fallback in case the registered size was not present in the incoming array.
     if (!isset($filtered[$config['thumb_size_name']])) {
         $filtered[$config['thumb_size_name']] = array(
             'width'  => (int) $config['thumb_width'],
@@ -56,7 +56,7 @@ function mp_media_filter_intermediate_sizes($sizes) {
 add_filter('intermediate_image_sizes_advanced', 'mp_media_filter_intermediate_sizes', 99);
 
 /**
- * Configura el límite máximo de subida desde MP_MAX_UPLOAD_MB (default: 256 MB).
+ * Sets maximum upload size limit from MP_MAX_UPLOAD_MB (default: 256 MB).
  */
 function mp_media_max_upload_bytes() {
     $mb = defined('MP_MAX_UPLOAD_MB') ? absint(MP_MAX_UPLOAD_MB) : 256;

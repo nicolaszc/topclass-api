@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Site Config
- * Description: Configuración base del sitio, utilidades compartidas, headers CORS y chequeo de dependencias para instalaciones headless.
+ * Description: Core site configuration, shared helpers, CORS headers, and dependency checks for headless installations.
  * Version: 1.0.0
  * Author: Zervicorp
  */

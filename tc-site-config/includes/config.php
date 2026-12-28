@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Devuelve la configuración base resuelta desde constantes en wp-config.php.
+ * Returns normalized base site configuration from wp-config.php constants.
  */
 function mp_site_get_config() {
     $site_slug  = defined('MP_SITE_SLUG') ? sanitize_title((string) MP_SITE_SLUG) : 'default';

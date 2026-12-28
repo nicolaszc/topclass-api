@@ -30,7 +30,7 @@ function mp_site_get_api_namespace() {
 }
 
 /**
- * Normaliza un teléfono dejando únicamente dígitos.
+ * Normalizes a phone number keeping digits only.
  */
 function mp_site_normalize_phone($phone) {
     $digits = preg_replace('/\D+/', '', (string) $phone);
@@ -38,8 +38,8 @@ function mp_site_normalize_phone($phone) {
 }
 
 /**
- * Formatea un teléfono normalizado para visualización: +(CC) P [AA] XXXX XXXX.
- * Para Chile (56) omite código de área. Si tiene menos de 10 dígitos devuelve solo dígitos.
+ * Formats a normalized phone number for display: +(CC) P [AA] XXXX XXXX.
+ * Omits area code for Chile (56). Returns raw digits if shorter than 10 characters.
  */
 function mp_site_format_phone($phone) {
     $digits = mp_site_normalize_phone($phone);
@@ -69,7 +69,7 @@ function mp_site_format_phone($phone) {
 }
 
 /**
- * Convierte un valor ACF de imagen/archivo (URL string, array o ID) a URL limpia o null.
+ * Converts an ACF image/file field value (URL string, array, or attachment ID) to a clean URL or null.
  */
 function mp_site_resolve_acf_asset_url($value) {
     if (empty($value)) {
@@ -95,7 +95,7 @@ function mp_site_resolve_acf_asset_url($value) {
 }
 
 /**
- * Normaliza strings opcionales retornando null cuando vienen vacíos.
+ * Normalizes optional strings, returning null when empty.
  */
 function mp_site_nullable_string($value) {
     if ($value === null || is_array($value) || is_object($value)) {
@@ -107,7 +107,7 @@ function mp_site_nullable_string($value) {
 }
 
 /**
- * Lee los assets de branding desde ACF Options (branding_branding).
+ * Reads branding assets from ACF Options (branding_branding).
  */
 function mp_site_read_acf_branding() {
     $branding = array(
@@ -131,7 +131,7 @@ function mp_site_read_acf_branding() {
 }
 
 /**
- * Estructura vacía normalizada para una sección visual (header, body, footer).
+ * Empty normalized structure for a visual theme section (header, body, footer).
  */
 function mp_site_empty_section_theme() {
     return array(
@@ -157,7 +157,7 @@ function mp_site_empty_section_theme() {
 }
 
 /**
- * Lee un bloque de estilos de enlace (primary_link_styles / secondary_link_styles) desde ACF Options.
+ * Reads a link style group (primary_link_styles / secondary_link_styles) from ACF Options.
  */
 function mp_site_read_acf_link_styles($field_key) {
     $styles = array(
@@ -198,7 +198,7 @@ function mp_site_read_acf_link_styles($field_key) {
 }
 
 /**
- * Lee y normaliza toda la paleta, tipografías, secciones y animación de fondo desde ACF Options.
+ * Reads and normalizes palette, typography, sections, and background animation from ACF Options.
  */
 function mp_site_read_acf_theme() {
     $theme = array(
@@ -290,7 +290,11 @@ function mp_site_read_acf_theme() {
                     the_row();
                     $theme['sections'][$section_name]['text']['main']      = mp_site_nullable_string(get_sub_field('main_color'));
                     $theme['sections'][$section_name]['text']['secondary'] = mp_site_nullable_string(get_sub_field('secondary_color'));
-                    $theme['sections'][$section_name]['text']['tertiary']  = mp_site_nullable_string(get_sub_field('terciary_color'));
+                    $tertiary                                              = mp_site_nullable_string(get_sub_field('tertiary_color'));
+                    if ($tertiary === null) {
+                        $tertiary = mp_site_nullable_string(get_sub_field('terciary_color'));
+                    }
+                    $theme['sections'][$section_name]['text']['tertiary']  = $tertiary;
                 }
             }
             if (have_rows('background', 'options')) {
@@ -319,8 +323,8 @@ function mp_site_read_acf_theme() {
 }
 
 /**
- * Devuelve avatar personalizado desde campo ACF (avatar_personalizado) si existe;
- * de lo contrario conserva la URL original de WordPress.
+ * Returns a custom avatar from ACF (custom_avatar, falling back to legacy avatar_personalizado).
+ * Preserves the original WordPress avatar URL if none is set.
  */
 function mp_site_custom_avatar_from_acf($url, $id_or_email, $args) {
     if (!function_exists('get_field')) {
@@ -337,7 +341,10 @@ function mp_site_custom_avatar_from_acf($url, $id_or_email, $args) {
     }
 
     if ($user) {
-        $custom_avatar_id = get_field('avatar_personalizado', 'user_' . $user->ID);
+        $custom_avatar_id = get_field('custom_avatar', 'user_' . $user->ID);
+        if (!$custom_avatar_id) {
+            $custom_avatar_id = get_field('avatar_personalizado', 'user_' . $user->ID);
+        }
         if ($custom_avatar_id) {
             $size       = isset($args['size']) ? $args['size'] : 96;
             $custom_url = wp_get_attachment_image_url($custom_avatar_id, $size);
@@ -352,7 +359,7 @@ function mp_site_custom_avatar_from_acf($url, $id_or_email, $args) {
 add_filter('get_avatar_url', 'mp_site_custom_avatar_from_acf', 10, 3);
 
 /**
- * Envía headers CORS en respuestas REST pertenecientes al namespace del plugin.
+ * Sends CORS headers on REST responses belonging to this plugin's namespace.
  */
 function mp_site_send_cors_headers($served, $result, $request, $server) {
     $namespace = mp_site_get_api_namespace();

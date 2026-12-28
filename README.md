@@ -8,7 +8,7 @@ Plugins modulares sin dependencia del theme, pensados para instalarse en cualqui
 | :--- | :--- | :--- |
 | `tc-site-config` | **Site Config** | Configuración base por instancia (slug, prefijo S3, namespace REST, CORS, chequeo de plugins requeridos, endpoint base `/site-config`). |
 | `tc-aws-media-manager` | **AWS Media Manager** | Tamaño `card-thumb` (`300x400`), ruteo dinámico de subidas a S3, metadata de video, callback `/video-preview`, scripts AWS Lambda y (pausado por flag) streaming seguro CloudFront/HLS. |
-| `tc-providers-data` | **Providers Data** | Endpoints REST `/providers` y `/media` (separado en `public` y `private`), más base de exportación a JSON plano. |
+| `tc-providers-data` | **Providers Data** | Endpoints REST `/providers` y `/providers-media` (separado en `public` y `private`), campos agnósticos `provider_*` (con fallback a `vendor_*` y `user_meta` nativo) y base de exportación a JSON plano. |
 
 ## Constantes recomendadas en `wp-config.php`
 
@@ -33,8 +33,8 @@ Con `MP_API_NAMESPACE = 'mp/v1'`:
 - `GET /wp-json/mp/v1/site-config` (`site`, `branding` para logo dinámico, `theme` desde ACF Options, `contact`)
 - `GET /wp-json/mp/v1/providers` (incluye `phone` normalizado + `phoneFormatted` y `profile` tipado)
 - `GET /wp-json/mp/v1/providers/{id_o_slug}`
-- `GET /wp-json/mp/v1/media`
-- `GET /wp-json/mp/v1/media/{id_o_slug}`
+- `GET /wp-json/mp/v1/providers-media`
+- `GET /wp-json/mp/v1/providers-media/{id_o_slug}`
 - `POST /wp-json/mp/v1/video-preview` (protegido por token)
 
 ## Deploy

@@ -3,7 +3,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
-    console.log('AWS Media Manager: Monitor de subida activo.');
+    console.log('AWS Media Manager: Upload monitor active.');
 
     document.addEventListener('click', function (event) {
         const isDownloadableButton = event.target.closest('.downloadable_files .upload_file_button');
@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        console.log('AWS Media Manager: Modo privado activado para archivo descargable.');
+        console.log('AWS Media Manager: Private mode enabled for downloadable file.');
 
         const currentUrl = new URL(window.location.href);
         currentUrl.searchParams.set('is_private_content', '1');
@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (cleanUrl.searchParams.has('is_private_content')) {
                     cleanUrl.searchParams.delete('is_private_content');
                     window.history.replaceState({}, '', cleanUrl.toString());
-                    console.log('AWS Media Manager: Modo público restablecido.');
+                    console.log('AWS Media Manager: Public mode restored.');
                 }
             }, 1000);
         });

@@ -5,19 +5,19 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Lista declarativa de plugins requeridos para el funcionamiento completo.
+ * Declarative list of required plugins for full functionality.
  */
 function mp_site_required_plugins() {
     return array(
-        'advanced-custom-fields-pro/acf.php'                  => 'Advanced Custom Fields PRO',
-        'woocommerce/woocommerce.php'                         => 'WooCommerce',
+        'advanced-custom-fields-pro/acf.php'                          => 'Advanced Custom Fields PRO',
+        'woocommerce/woocommerce.php'                                 => 'WooCommerce',
         'woocommerce-product-vendors/woocommerce-product-vendors.php' => 'WooCommerce Product Vendors',
-        'amazon-s3-and-cloudfront/wordpress-s3.php'           => 'WP Offload Media',
+        'amazon-s3-and-cloudfront/wordpress-s3.php'                   => 'WP Offload Media',
     );
 }
 
 /**
- * Aviso no bloqueante en wp-admin cuando falta algún plugin base.
+ * Non-blocking wp-admin notice when any required plugin is inactive.
  */
 add_action('admin_notices', function () {
     if (!current_user_can('activate_plugins')) {
@@ -40,6 +40,6 @@ add_action('admin_notices', function () {
     }
 
     echo '<div class="notice notice-warning"><p>';
-    echo '<strong>Site Config:</strong> Plugins base no activos: ' . esc_html(implode(', ', $missing)) . '.';
+    echo '<strong>Site Config:</strong> Inactive required plugins: ' . esc_html(implode(', ', $missing)) . '.';
     echo '</p></div>';
 });

@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Providers Data
- * Description: Expone endpoints REST de proveedores y su media (pública y privada) con base modular para exportación a JSON plano.
+ * Description: Exposes REST endpoints for providers and their public/private media, with a modular base for flat JSON export.
  * Version: 1.0.0
  * Author: Zervicorp
  */

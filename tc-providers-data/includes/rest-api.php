@@ -20,13 +20,13 @@ add_action('rest_api_init', function () {
         'permission_callback' => '__return_true',
     ));
 
-    register_rest_route($namespace, '/media', array(
+    register_rest_route($namespace, '/providers-media', array(
         'methods'             => WP_REST_Server::READABLE,
         'callback'            => 'mp_providers_rest_media_list',
         'permission_callback' => '__return_true',
     ));
 
-    register_rest_route($namespace, '/media/(?P<identifier>[a-zA-Z0-9_-]+)', array(
+    register_rest_route($namespace, '/providers-media/(?P<identifier>[a-zA-Z0-9_-]+)', array(
         'methods'             => WP_REST_Server::READABLE,
         'callback'            => 'mp_providers_rest_media_single',
         'permission_callback' => '__return_true',
@@ -53,12 +53,12 @@ function mp_providers_rest_single($request) {
     $user       = mp_providers_find_user($identifier);
 
     if (!$user) {
-        return new WP_Error('provider_not_found', 'Proveedor no encontrado.', array('status' => 404));
+        return new WP_Error('provider_not_found', 'Provider not found.', array('status' => 404));
     }
 
     $provider = mp_providers_format_provider($user);
     if ($provider === null) {
-        return new WP_Error('provider_incomplete', 'El proveedor no tiene los datos mínimos completos.', array('status' => 404));
+        return new WP_Error('provider_incomplete', 'Provider is missing required fields.', array('status' => 404));
     }
 
     return mp_providers_json_response($provider);
@@ -73,7 +73,7 @@ function mp_providers_rest_media_single($request) {
     $user       = mp_providers_find_user($identifier);
 
     if (!$user) {
-        return new WP_Error('provider_not_found', 'Proveedor no encontrado.', array('status' => 404));
+        return new WP_Error('provider_not_found', 'Provider not found.', array('status' => 404));
     }
 
     return mp_providers_json_response(mp_providers_format_media($user));

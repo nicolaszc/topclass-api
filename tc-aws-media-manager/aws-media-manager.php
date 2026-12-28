@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: AWS Media Manager
- * Description: Gestión unificada de tamaños de imagen, enrutamiento de subidas a S3, metadata de video, callbacks de preview y streaming seguro.
+ * Description: Unified image size management, S3 upload routing, video metadata, preview callbacks, and secure streaming hooks.
  * Version: 1.0.0
  * Author: Zervicorp
  */

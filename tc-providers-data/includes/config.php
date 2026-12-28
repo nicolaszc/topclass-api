@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Configuración genérica para lectura y exposición de proveedores y media.
+ * Generic configuration for reading and exposing providers and their media.
  */
 function mp_providers_get_config() {
     if (function_exists('mp_site_get_api_namespace')) {
@@ -14,15 +14,55 @@ function mp_providers_get_config() {
         $api_namespace = defined('MP_API_NAMESPACE') ? trim((string) MP_API_NAMESPACE, '/') : 'mp/v1';
     }
 
+    if (defined('MP_PROVIDER_TAXONOMY')) {
+        $provider_taxonomy = (string) MP_PROVIDER_TAXONOMY;
+    } elseif (defined('MP_VENDOR_TAXONOMY')) {
+        $provider_taxonomy = (string) MP_VENDOR_TAXONOMY;
+    } else {
+        $provider_taxonomy = 'wcpv_product_vendors';
+    }
+
     return array(
         'api_namespace'         => $api_namespace !== '' ? $api_namespace : 'mp/v1',
         'provider_role'         => defined('MP_PROVIDER_ROLE') ? (string) MP_PROVIDER_ROLE : 'wc_product_vendors_admin_vendor',
-        'vendor_taxonomy'       => defined('MP_VENDOR_TAXONOMY') ? (string) MP_VENDOR_TAXONOMY : 'wcpv_product_vendors',
+        'provider_taxonomy'     => $provider_taxonomy,
         'service_category_slug' => defined('MP_SERVICE_CATEGORY_SLUG') ? (string) MP_SERVICE_CATEGORY_SLUG : 'servicio',
         'default_title'         => defined('MP_PROVIDER_DEFAULT_TITLE') ? (string) MP_PROVIDER_DEFAULT_TITLE : '',
         'thumb_size'            => 'card-thumb',
         'field_map'             => array(
+            'image'         => 'provider_image',
+            'residence'     => 'provider_residence',
+            'state'         => 'provider_state',
+            'district'      => 'provider_district',
+            'price'         => 'provider_price',
+            'phone'         => 'provider_phone',
+            'availability'  => 'provider_availability',
+            'shows_map'     => 'provider_shows_map',
+            'google_map'    => 'provider_google_map',
+            'description'   => 'provider_description',
+            'gallery'       => 'provider_gallery',
+            'age'           => 'provider_age',
+            'country'       => 'provider_nationality',
+            'schedule'      => 'provider_schedule',
+            'schedule_from' => 'provider_schedule_from',
+            'schedule_to'   => 'provider_schedule_to',
+            'height'        => 'provider_height',
+            'measures'      => 'provider_measures',
+            'hair'          => 'provider_hair',
+            'breast'        => 'provider_breast',
+            'back'          => 'provider_back',
+            'extra_attr'    => 'provider_extra',
+            'twitter'       => 'provider_twitter',
+            'instagram'     => 'provider_instagram',
+            'facebook'      => 'provider_facebook',
+            'youtube'       => 'provider_youtube',
+            'rank'          => 'provider_rank',
+            'featured'      => 'provider_featured',
+        ),
+        'legacy_field_map'      => array(
             'image'         => 'vendor_image',
+            'residence'     => 'vendor_residence',
+            'state'         => 'vendor_state',
             'district'      => 'vendor_districts',
             'price'         => 'vendor_price',
             'phone'         => 'vendor_phone',

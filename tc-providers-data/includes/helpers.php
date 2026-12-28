@@ -5,20 +5,58 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Lee un campo ACF de forma segura (no rompe si ACF no está activo).
+ * Reads an ACF field by literal key, falling back to native user_meta when ACF is inactive.
  */
 function mp_providers_get_acf($field_key, $user_key) {
-    if (!function_exists('get_field') || empty($field_key)) {
+    if (empty($field_key)) {
         return null;
     }
 
-    return get_field($field_key, $user_key);
+    if (function_exists('get_field')) {
+        return get_field($field_key, $user_key);
+    }
+
+    if (is_string($user_key) && strpos($user_key, 'user_') === 0) {
+        $user_id = absint(substr($user_key, 5));
+        if ($user_id > 0) {
+            return get_user_meta($user_id, $field_key, true);
+        }
+    }
+
+    return null;
 }
 
 /**
- * Extrae una URL de imagen desde array ACF, ID numérico o string directo.
- * Para thumbnails intenta card-thumb (300x400) -> custom-card-avatar -> medium -> url original.
- * Para 'full' retorna siempre la URL original (con watermark en S3).
+ * Reads a semantic profile field prioritizing agnostic provider_* keys,
+ * with automatic fallback to legacy_field_map (vendor_*) and native user_meta.
+ */
+function mp_providers_get_field($semantic_key, $user_id) {
+    $config   = mp_providers_get_config();
+    $user_key = 'user_' . absint($user_id);
+
+    $primary_key = isset($config['field_map'][$semantic_key]) ? $config['field_map'][$semantic_key] : '';
+    if ($primary_key !== '') {
+        $value = mp_providers_get_acf($primary_key, $user_key);
+        if ($value !== null && $value !== '') {
+            return $value;
+        }
+    }
+
+    $legacy_key = isset($config['legacy_field_map'][$semantic_key]) ? $config['legacy_field_map'][$semantic_key] : '';
+    if ($legacy_key !== '' && $legacy_key !== $primary_key) {
+        $legacy_value = mp_providers_get_acf($legacy_key, $user_key);
+        if ($legacy_value !== null && $legacy_value !== '') {
+            return $legacy_value;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Extracts an image URL from an ACF image array, attachment ID, or URL string.
+ * For thumbnails, tries card-thumb (300x400) -> custom-card-avatar -> medium -> full URL.
+ * For 'full', always returns the original full-size URL (watermarked in S3).
  */
 function mp_providers_extract_image_url($image_field, $preferred_size = 'card-thumb') {
     if (empty($image_field)) {
@@ -72,7 +110,7 @@ function mp_providers_extract_image_url($image_field, $preferred_size = 'card-th
 }
 
 /**
- * Normaliza el estado de disponibilidad a 'green' | 'orange' | 'red'.
+ * Normalizes availability status to 'green' | 'orange' | 'red'.
  */
 function mp_providers_normalize_availability($field) {
     $value = '';
@@ -94,7 +132,7 @@ function mp_providers_normalize_availability($field) {
 }
 
 /**
- * Formatea una duración en milisegundos como M:SS.
+ * Formats a duration in milliseconds as M:SS.
  */
 function mp_providers_format_duration($duration_ms) {
     $ms = absint($duration_ms);
@@ -110,9 +148,9 @@ function mp_providers_format_duration($duration_ms) {
 }
 
 /**
- * Consulta los productos WooCommerce asociados al vendor y los separa en:
- * - service: primer producto de la categoría configurada como servicio (incluye override de precio)
- * - private_media: resto de productos (catálogo pago con preview público)
+ * Queries published WooCommerce products associated with the provider and splits them into:
+ * - service: first product in the configured service category (also overrides base price)
+ * - private_media: remaining products (paid catalog with public preview)
  */
 function mp_providers_get_user_products($slug) {
     $result = array(
@@ -120,19 +158,19 @@ function mp_providers_get_user_products($slug) {
         'private_media' => array(),
     );
 
-    if (empty($slug) || !taxonomy_exists(mp_providers_get_config()['vendor_taxonomy'])) {
+    $config = mp_providers_get_config();
+    if (empty($slug) || !taxonomy_exists($config['provider_taxonomy'])) {
         return $result;
     }
 
-    $config = mp_providers_get_config();
-    $query  = new WP_Query(array(
+    $query = new WP_Query(array(
         'post_type'      => 'product',
         'post_status'    => 'publish',
         'posts_per_page' => 50,
         'no_found_rows'  => true,
         'tax_query'      => array(
             array(
-                'taxonomy' => $config['vendor_taxonomy'],
+                'taxonomy' => $config['provider_taxonomy'],
                 'field'    => 'slug',
                 'terms'    => $slug,
             ),

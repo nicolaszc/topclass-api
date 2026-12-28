@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Devuelve la configuración del gestor de medios AWS de forma desacoplada.
+ * Returns decoupled AWS media manager configuration.
  */
 function mp_media_get_config() {
     if (function_exists('mp_site_get_brand_slug')) {
@@ -38,6 +38,14 @@ function mp_media_get_config() {
         $preview_token = (string) TOPCLASS_PREVIEW_API_TOKEN;
     }
 
+    if (defined('MP_PROVIDER_TAXONOMY')) {
+        $provider_taxonomy = (string) MP_PROVIDER_TAXONOMY;
+    } elseif (defined('MP_VENDOR_TAXONOMY')) {
+        $provider_taxonomy = (string) MP_VENDOR_TAXONOMY;
+    } else {
+        $provider_taxonomy = 'wcpv_product_vendors';
+    }
+
     return array(
         'site_slug'               => $site_slug !== '' ? $site_slug : 'default',
         's3_env_prefix'           => $s3_env_prefix,
@@ -48,6 +56,6 @@ function mp_media_get_config() {
         'thumb_size_name'         => 'card-thumb',
         'thumb_width'             => 300,
         'thumb_height'            => 400,
-        'vendor_taxonomy'         => defined('MP_VENDOR_TAXONOMY') ? (string) MP_VENDOR_TAXONOMY : 'wcpv_product_vendors',
+        'provider_taxonomy'       => $provider_taxonomy,
     );
 }

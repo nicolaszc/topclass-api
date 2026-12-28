@@ -5,10 +5,10 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Módulo reservado para la fase de contenido pago:
- * - Signed Cookies de CloudFront
- * - Manifiestos virtuales HLS (master, video, audio, captions)
- * - Validación de acceso por compra en WooCommerce
+ * Reserved module for the paid content phase:
+ * - CloudFront signed cookies
+ * - Virtual HLS manifests (master, video, audio, captions)
+ * - WooCommerce order access validation
  *
- * Se carga únicamente cuando MP_ENABLE_SECURE_STREAMING está en true.
+ * Loaded only when MP_ENABLE_SECURE_STREAMING is set to true.
  */

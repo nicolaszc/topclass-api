@@ -15,7 +15,7 @@ add_action('rest_api_init', function () {
 });
 
 /**
- * Payload base de configuración del sitio (listo para conectar con ACF Options).
+ * Returns the base site configuration payload (ready to wire to ACF Options).
  */
 function mp_site_rest_get_config() {
     $config   = mp_site_get_config();

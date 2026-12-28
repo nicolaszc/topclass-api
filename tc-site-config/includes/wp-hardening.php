@@ -5,8 +5,8 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Permite subir SVG en el admin únicamente a usuarios administradores
- * (sin habilitar ALLOW_UNFILTERED_UPLOADS de forma global).
+ * Allows SVG uploads in admin exclusively for administrators
+ * (without enabling global ALLOW_UNFILTERED_UPLOADS).
  */
 add_filter('upload_mimes', function ($mimes) {
     if (current_user_can('manage_options')) {
@@ -30,7 +30,7 @@ add_filter('wp_check_filetype_and_ext', function ($data, $file, $filename, $mime
 }, 10, 4);
 
 /**
- * Inyecta la API Key de Google Maps para ACF desde wp-config.php (sin hardcodear en código).
+ * Injects the ACF Google Maps API key from wp-config.php (never hardcoded).
  */
 add_filter('acf/fields/google_map/api', function ($api) {
     $config = mp_site_get_config();
@@ -41,7 +41,7 @@ add_filter('acf/fields/google_map/api', function ($api) {
 });
 
 /**
- * Restringe contraseñas de aplicación de WordPress exclusivamente a administradores.
+ * Restricts WordPress Application Passwords strictly to administrators.
  */
 add_filter('wp_is_application_passwords_available_for_user', function ($available, $user) {
     if (!user_can($user, 'manage_options')) {
@@ -51,7 +51,7 @@ add_filter('wp_is_application_passwords_available_for_user', function ($availabl
 }, 10, 2);
 
 /**
- * Limpieza básica del core para instalaciones headless.
+ * Basic core cleanup for headless WordPress installations.
  */
 add_action('init', function () {
     remove_action('wp_head', 'print_emoji_detection_script', 7);

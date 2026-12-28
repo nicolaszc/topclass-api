@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Permite fijar explícitamente el contexto de subida (útil para migraciones CLI).
+ * Explicitly overrides upload context (used by CLI migration scripts).
  */
 function mp_media_set_upload_context($alias, $context = 'public') {
     $GLOBALS['mp_media_forced_alias']   = sanitize_title((string) $alias);
@@ -13,14 +13,14 @@ function mp_media_set_upload_context($alias, $context = 'public') {
 }
 
 /**
- * Limpia el contexto forzado después de una importación programática.
+ * Clears the forced upload context after a programmatic import.
  */
 function mp_media_clear_upload_context() {
     unset($GLOBALS['mp_media_forced_alias'], $GLOBALS['mp_media_forced_context']);
 }
 
 /**
- * Extrae el user_id objetivo desde la petición o el HTTP_REFERER (ej: user-edit.php?user_id=12).
+ * Extracts target user_id from request parameters or HTTP_REFERER (e.g. user-edit.php?user_id=12).
  */
 function mp_media_extract_target_user_id($referer_url = '') {
     if (!empty($_REQUEST['user_id'])) {
@@ -35,7 +35,7 @@ function mp_media_extract_target_user_id($referer_url = '') {
 }
 
 /**
- * Extrae el post_id/product_id objetivo desde la petición o el HTTP_REFERER (ej: post.php?post=42).
+ * Extracts target post_id/product_id from request parameters or HTTP_REFERER (e.g. post.php?post=42).
  */
 function mp_media_extract_target_product_id($referer_url = '') {
     if (!empty($_REQUEST['post_id'])) {
@@ -54,24 +54,24 @@ function mp_media_extract_target_product_id($referer_url = '') {
 }
 
 /**
- * Resuelve el alias (carpeta de perfil/vendor) para la ruta S3.
+ * Resolves the alias (profile/provider folder) for the S3 object path.
  */
 function mp_media_resolve_upload_alias($product_id = 0, $user_id = 0) {
-    // 1. Override programático / CLI
+    // 1. Programmatic / CLI override
     if (!empty($GLOBALS['mp_media_forced_alias'])) {
         return sanitize_title((string) $GLOBALS['mp_media_forced_alias']);
     }
 
     $current_user = wp_get_current_user();
 
-    // 2. Usuario no administrador -> su propio nicename
+    // 2. Non-admin user -> own nicename
     if ($current_user && $current_user->ID > 0 && !current_user_can('manage_options')) {
         if (!empty($current_user->user_nicename)) {
             return sanitize_title($current_user->user_nicename);
         }
     }
 
-    // 3. Administrador editando un perfil de usuario
+    // 3. Administrator editing a user profile
     if ($user_id > 0) {
         $target_user = get_user_by('id', $user_id);
         if ($target_user && !empty($target_user->user_nicename)) {
@@ -79,21 +79,21 @@ function mp_media_resolve_upload_alias($product_id = 0, $user_id = 0) {
         }
     }
 
-    // 4. Administrador editando un producto asignado a un vendor
+    // 4. Administrator editing a product assigned to a provider
     if ($product_id > 0 && get_post_type($product_id) === 'product') {
-        $config  = mp_media_get_config();
-        $vendors = wp_get_post_terms($product_id, $config['vendor_taxonomy']);
-        if (!is_wp_error($vendors) && !empty($vendors) && !empty($vendors[0]->slug)) {
-            return sanitize_title($vendors[0]->slug);
+        $config         = mp_media_get_config();
+        $provider_terms = wp_get_post_terms($product_id, $config['provider_taxonomy']);
+        if (!is_wp_error($provider_terms) && !empty($provider_terms) && !empty($provider_terms[0]->slug)) {
+            return sanitize_title($provider_terms[0]->slug);
         }
     }
 
-    // 5. Respaldo seguro
+    // 5. Safe fallback
     return 'general';
 }
 
 /**
- * Detecta contexto (public/private), alias y product_id antes de subir el archivo.
+ * Detects context (public/private), alias, and product_id before uploading.
  */
 function mp_media_prefilter_upload($file) {
     $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
@@ -129,7 +129,7 @@ function mp_media_prefilter_upload($file) {
 add_filter('wp_handle_upload_prefilter', 'mp_media_prefilter_upload', 1);
 
 /**
- * Define dinámicamente el prefijo S3 en WP Offload Media (AS3CF):
+ * Dynamically sets the S3 object prefix in WP Offload Media (AS3CF):
  * {s3_env_prefix}{site_slug}/{context}/{alias}/
  */
 function mp_media_filter_s3_prefix($prefix) {
@@ -152,8 +152,8 @@ function mp_media_filter_s3_prefix($prefix) {
 add_filter('as3cf_setting_object-prefix', 'mp_media_filter_s3_prefix', 10, 1);
 
 /**
- * Inyecta metadata de video (dimensiones, orientación, aspect-ratio y product_id)
- * en los objetos subidos a S3 mediante WP Offload Media.
+ * Attaches video metadata (dimensions, orientation, aspect-ratio, and product_id)
+ * to objects uploaded to S3 via WP Offload Media.
  */
 function mp_media_add_video_s3_meta($args, $post_id) {
     $mime_type = (string) get_post_mime_type($post_id);
