@@ -182,7 +182,7 @@ function mp_providers_format_provider($user) {
         'categories'     => $categories,
         'featured'       => $featured,
         'rank'           => $rank,
-        'description'    => trim((string) mp_providers_get_field('description', $user_id)),
+        'description'    => mp_providers_sanitize_description(mp_providers_get_field('description', $user_id)),
         'profile'        => array(
             'age'       => is_numeric($age_raw) ? (int) $age_raw : null,
             'country'   => $country_label !== '' ? $country_label : null,

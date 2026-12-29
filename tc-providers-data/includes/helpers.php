@@ -183,6 +183,41 @@ function mp_providers_extract_image_url($image_field, $preferred_size = 'card-th
 }
 
 /**
+ * Sanitizes provider HTML descriptions to a safe allowlist of formatting tags
+ * without attributes (prevents inline styles or unwanted markup from WYSIWYG pastes).
+ */
+function mp_providers_sanitize_description($raw) {
+    if (!is_scalar($raw)) {
+        return '';
+    }
+
+    $html = trim((string) $raw);
+    if ($html === '') {
+        return '';
+    }
+
+    $allowed_tags = array(
+        'p'      => array(),
+        'br'     => array(),
+        'strong' => array(),
+        'b'      => array(),
+        'em'     => array(),
+        'i'      => array(),
+        'ul'     => array(),
+        'ol'     => array(),
+        'li'     => array(),
+    );
+
+    if (function_exists('wp_kses')) {
+        $clean = wp_kses($html, $allowed_tags);
+    } else {
+        $clean = strip_tags($html, '<p><br><strong><b><em><i><ul><ol><li>');
+    }
+
+    return trim($clean);
+}
+
+/**
  * Normalizes availability status to 'green' | 'orange' | 'red'.
  */
 function mp_providers_normalize_availability($field) {
