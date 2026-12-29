@@ -93,7 +93,27 @@ function mp_media_resolve_upload_alias($product_id = 0, $user_id = 0) {
 }
 
 /**
+ * Returns the next sequential media number for a given alias (1, 2, 3, ...).
+ * Stored in a non-autoloaded option to keep SEO filenames unique and ordered.
+ */
+function mp_media_next_sequence($alias) {
+    $alias    = sanitize_title((string) $alias);
+    $key      = $alias !== '' ? $alias : 'general';
+    $counters = get_option('mp_media_counters', array());
+    if (!is_array($counters)) {
+        $counters = array();
+    }
+
+    $next           = isset($counters[$key]) ? ((int) $counters[$key]) + 1 : 1;
+    $counters[$key] = $next;
+    update_option('mp_media_counters', $counters, false);
+
+    return $next;
+}
+
+/**
  * Detects context (public/private), alias, and product_id before uploading.
+ * Assigns a clean sequential SEO filename ({alias}-{N}.{ext}) without touching tmp_name.
  */
 function mp_media_prefilter_upload($file) {
     $request_uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
@@ -121,12 +141,75 @@ function mp_media_prefilter_upload($file) {
 
     $pathinfo = pathinfo(isset($file['name']) ? (string) $file['name'] : '');
     $ext      = isset($pathinfo['extension']) ? strtolower((string) $pathinfo['extension']) : '';
+    $seq      = mp_media_next_sequence($alias);
+    $base     = $alias . '-' . $seq;
 
-    $file['name'] = $ext !== '' ? ($alias . '.' . $ext) : $alias;
+    $file['name'] = $ext !== '' ? ($base . '.' . $ext) : $base;
 
     return $file;
 }
 add_filter('wp_handle_upload_prefilter', 'mp_media_prefilter_upload', 1);
+add_filter('wp_handle_sideload_prefilter', 'mp_media_prefilter_upload', 1);
+
+/**
+ * Converts uploaded JPEG/PNG images to WebP right after WordPress moves them
+ * into uploads/ (works for both browser uploads and CLI media_handle_sideload).
+ */
+function mp_media_convert_uploaded_to_webp($upload) {
+    if (defined('MP_CONVERT_IMAGES_TO_WEBP') && !MP_CONVERT_IMAGES_TO_WEBP) {
+        return $upload;
+    }
+
+    if (!is_array($upload) || !empty($upload['error']) || empty($upload['file']) || empty($upload['type'])) {
+        return $upload;
+    }
+
+    $mime = strtolower((string) $upload['type']);
+    if ($mime !== 'image/jpeg' && $mime !== 'image/png') {
+        return $upload;
+    }
+
+    $source_path = (string) $upload['file'];
+    if (!file_exists($source_path)) {
+        return $upload;
+    }
+
+    $editor = wp_get_image_editor($source_path);
+    if (is_wp_error($editor) || !$editor->supports_mime_type('image/webp')) {
+        return $upload;
+    }
+
+    if (method_exists($editor, 'maybe_exif_rotate')) {
+        $editor->maybe_exif_rotate();
+    }
+    $editor->set_quality(88);
+
+    $webp_path = preg_replace('/\.(jpe?g|png)$/i', '.webp', $source_path);
+    if (!is_string($webp_path) || $webp_path === '' || $webp_path === $source_path) {
+        return $upload;
+    }
+
+    $saved = $editor->save($webp_path, 'image/webp');
+    if (is_wp_error($saved) || empty($saved['path']) || !file_exists($saved['path'])) {
+        return $upload;
+    }
+
+    $final_path = (string) $saved['path'];
+    if ($final_path !== $source_path) {
+        @unlink($source_path);
+    }
+
+    $old_name      = basename($source_path);
+    $new_name      = basename($final_path);
+    $upload['file'] = $final_path;
+    $upload['type'] = 'image/webp';
+    if (!empty($upload['url'])) {
+        $upload['url'] = str_replace($old_name, $new_name, (string) $upload['url']);
+    }
+
+    return $upload;
+}
+add_filter('wp_handle_upload', 'mp_media_convert_uploaded_to_webp', 5);
 
 /**
  * Dynamically sets the S3 object prefix in WP Offload Media (AS3CF):

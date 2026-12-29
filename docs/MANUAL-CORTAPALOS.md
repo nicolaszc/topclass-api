@@ -308,19 +308,19 @@ define('AS3CF_SETTINGS', serialize(array(
     'region'                 => 'us-east-2',
     'copy-to-s3'             => true,
     'serve-from-s3'          => true,
-    'delivery-provider'      => 'cloudfront', // Verificar contra tantan_wordpress_s3 en trans ('aws' vs 'cloudfront' según versión de AS3CF) para servir https://cdn.topclassclub.com
+    'delivery-provider'      => 'aws', // Confirmado contra tantan_wordpress_s3 en trans para servir https://cdn.topclassclub.com
     'enable-delivery-domain' => true,
     'delivery-domain'        => 'cdn.topclassclub.com',
     'enable-object-prefix'   => true,
     'use-yearmonth-folders'  => true,
-    'object-versioning'      => true,
+    'object-versioning'      => false, // {slug}-{N}.webp ya garantiza URLs únicas y carpetas YYYY/MM/ planas
     'force-https'            => true,
     'remove-local-file'      => true,
 )));
 ```
 
 > **Importante:** **NO** definir `'object-prefix'` dentro de `AS3CF_SETTINGS` porque `AWS Media Manager` (`s3-upload-router.php`) lo inyecta dinámicamente como `{env}{site}/{public|private}/{slug}/`.
-> **Pendiente para mañana:** confirmar `'delivery-provider'` (y `'delivery-provider-service-name'` si aplica en la versión instalada de AS3CF) contra `trans` para que las URLs devueltas sean `https://cdn.topclassclub.com/...` en vez de `https://tcc-s3-cdn.s3.us-east-2.amazonaws.com/...`.
+> **Nombres SEO y WebP:** `AWS Media Manager` renombra cada subida a `{slug}-{N}.webp` (tanto navegador como CLI `media_handle_sideload`) y genera `card-thumb` (`300×400`) en `.webp`, así `object-versioning => false` mantiene `YYYY/MM/` limpio y plano sin subcarpetas timestamp.
 
 ### Inspeccionar `tantan_wordpress_s3` en `trans` (sin exponer llaves en Git)
 

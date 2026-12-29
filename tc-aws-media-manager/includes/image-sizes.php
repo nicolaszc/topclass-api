@@ -67,3 +67,18 @@ function mp_media_max_upload_bytes() {
 }
 add_filter('upload_size_limit', 'mp_media_max_upload_bytes', 999);
 add_filter('max_upload_size', 'mp_media_max_upload_bytes', 999);
+
+/**
+ * Outputs generated image sub-sizes (card-thumb 300x400) as WebP by default.
+ */
+function mp_media_output_subsizes_as_webp($formats) {
+    if (defined('MP_CONVERT_IMAGES_TO_WEBP') && !MP_CONVERT_IMAGES_TO_WEBP) {
+        return $formats;
+    }
+
+    $formats['image/jpeg'] = 'image/webp';
+    $formats['image/png']  = 'image/webp';
+
+    return $formats;
+}
+add_filter('image_editor_output_format', 'mp_media_output_subsizes_as_webp');
