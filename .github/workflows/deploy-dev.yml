@@ -53,7 +53,8 @@ jobs:
             "mkdir -p \
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-site-config \
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-aws-media-manager \
-              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-providers-data"
+              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-providers-data \
+              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-comments"
 
       - name: Sync plugins
         env:
@@ -87,6 +88,7 @@ jobs:
           deploy_plugin "tc-site-config"
           deploy_plugin "tc-aws-media-manager"
           deploy_plugin "tc-providers-data"
+          deploy_plugin "tc-comments"
 
           echo ""
           echo "DEPLOY DEV COMPLETED."

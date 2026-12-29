@@ -31,10 +31,12 @@
 - [ ] Build `comments` endpoint (decide: standalone `tc-comments` plugin vs module) — on-the-fly, paginated, SWR HTTP cache.
 
 ### Frontend (`topclass-client` → `dev.topclassclub.com`)
-- [ ] Bind `dev.topclassclub.com` in Vercel.
-- [ ] Multi-domain API resolver (`headers().get('host')` → `api-dev` / `api-trans` / `api-girls`).
+- [x] Bind `dev.topclassclub.com` in Vercel.
+- [x] Multi-domain API resolver (`src/lib/api.ts` → `api-dev` / `api-trans` / `api-girls`).
+- [x] Connect Home (`/`) to live `/wp-json/mp/v1/providers?view=card` with lightweight card payload & LCP/CLS polish.
 - [ ] Consume `site-config` (dynamic logo `brandText + iso + subBrandText`, theme tokens, analytics ID).
-- [ ] Connect Home and Profile (`/modelo/[slug]`) to live `providers`, `providers-media`, and `comments`.
+- [ ] Connect Profile (`/modelo/[slug]`) to live `providers`, `providers-media`, and `comments`.
+- [ ] Fix bug and apply enhancement in `HomeTabs.tsx`, plus update `Dock.tsx` *(after Profile & comments)*.
 - [ ] Fix minor mobile hero/header layering detail noted at start of sprint.
 
 ---
