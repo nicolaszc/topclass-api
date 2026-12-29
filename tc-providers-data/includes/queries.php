@@ -115,8 +115,13 @@ function mp_providers_format_provider($user, $summary = false) {
     $featured_raw = mp_providers_get_field('featured', $user_id);
     $featured     = $featured_raw !== null ? (bool) $featured_raw : false;
 
+    $online_payment_raw = mp_providers_get_field('online_payment', $user_id);
+    $online_payment     = ($online_payment_raw !== null)
+        ? (bool) $online_payment_raw
+        : ($products_data['service'] !== null);
+
     $categories = array();
-    if ($products_data['service'] !== null) {
+    if ($online_payment) {
         $categories[] = $config['service_category_slug'];
     }
 
@@ -128,20 +133,21 @@ function mp_providers_format_provider($user, $summary = false) {
     }
 
     $payload = array(
-        'id'           => $user_id,
-        'slug'         => $slug,
-        'name'         => $full_name,
-        'title'        => $config['default_title'],
-        'location'     => $district_label !== '' ? $district_label : $district_value,
-        'phone'        => $phone,
-        'availability' => mp_providers_normalize_availability(mp_providers_get_field('availability', $user_id)),
-        'services'     => array(),
-        'priceFrom'    => $price,
-        'image'        => $image_url,
-        'categories'   => $categories,
-        'featured'     => $featured,
-        'rank'         => $rank,
-        'description'  => '',
+        'id'            => $user_id,
+        'slug'          => $slug,
+        'name'          => $full_name,
+        'title'         => $config['default_title'],
+        'location'      => $district_label !== '' ? $district_label : $district_value,
+        'phone'         => $phone,
+        'availability'  => mp_providers_normalize_availability(mp_providers_get_field('availability', $user_id)),
+        'services'      => array(),
+        'priceFrom'     => $price,
+        'onlinePayment' => $online_payment,
+        'image'         => $image_url,
+        'categories'    => $categories,
+        'featured'      => $featured,
+        'rank'          => $rank,
+        'description'   => '',
     );
 
     if ($lat !== null && $lng !== null) {
@@ -195,8 +201,9 @@ function mp_providers_format_provider($user, $summary = false) {
     $age_raw    = mp_providers_get_field('age', $user_id);
     $height_raw = mp_providers_get_field('height', $user_id);
 
-    $payload['phoneFormatted'] = $phone_formatted;
-    $payload['description']    = mp_providers_sanitize_description(mp_providers_get_field('description', $user_id));
+    $payload['phoneFormatted']   = $phone_formatted;
+    $payload['serviceProductId'] = !empty($products_data['service']['productId']) ? (int) $products_data['service']['productId'] : null;
+    $payload['description']      = mp_providers_sanitize_description(mp_providers_get_field('description', $user_id));
     $payload['profile']        = array(
         'age'       => is_numeric($age_raw) ? (int) $age_raw : null,
         'country'   => $country_label !== '' ? $country_label : null,

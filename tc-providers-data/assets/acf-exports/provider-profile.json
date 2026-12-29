@@ -372,6 +372,27 @@
                 "append": ""
             },
             {
+                "key": "field_69520a1b7c001",
+                "label": "Pago online de servicio",
+                "name": "provider_online_payment",
+                "aria-label": "",
+                "type": "true_false",
+                "instructions": "Muestra el botón de pago online de servicio en el perfil.",
+                "required": 0,
+                "conditional_logic": 0,
+                "wrapper": {
+                    "width": "20",
+                    "class": "mobile-acf-50",
+                    "id": ""
+                },
+                "message": "",
+                "default_value": 0,
+                "allow_in_bindings": 0,
+                "ui": 1,
+                "ui_on_text": "Sí",
+                "ui_off_text": "No"
+            },
+            {
                 "key": "field_67e8a5e9b8bd3",
                 "label": "Teléfono",
                 "name": "provider_phone",
