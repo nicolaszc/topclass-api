@@ -7,10 +7,11 @@ if (!defined('ABSPATH')) {
 /**
  * Explicitly overrides upload context (used by CLI migration scripts).
  */
-function mp_media_set_upload_context($alias, $context = 'public', $owner_user_id = 0) {
-    $GLOBALS['mp_media_forced_alias']    = sanitize_title((string) $alias);
-    $GLOBALS['mp_media_forced_context']  = ($context === 'private') ? 'private' : 'public';
-    $GLOBALS['mp_media_forced_owner_id'] = absint($owner_user_id);
+function mp_media_set_upload_context($alias, $context = 'public', $owner_user_id = 0, $vendor_term_id = 0) {
+    $GLOBALS['mp_media_forced_alias']          = sanitize_title((string) $alias);
+    $GLOBALS['mp_media_forced_context']        = ($context === 'private') ? 'private' : 'public';
+    $GLOBALS['mp_media_forced_owner_id']       = absint($owner_user_id);
+    $GLOBALS['mp_media_forced_vendor_term_id'] = absint($vendor_term_id);
 }
 
 /**
@@ -21,7 +22,9 @@ function mp_media_clear_upload_context() {
         $GLOBALS['mp_media_forced_alias'],
         $GLOBALS['mp_media_forced_context'],
         $GLOBALS['mp_media_forced_owner_id'],
-        $GLOBALS['mp_media_upload_owner_id']
+        $GLOBALS['mp_media_upload_owner_id'],
+        $GLOBALS['mp_media_forced_vendor_term_id'],
+        $GLOBALS['mp_media_upload_vendor_term_id']
     );
 }
 
@@ -170,6 +173,82 @@ function mp_media_assign_attachment_author($data, $postarr) {
 add_filter('wp_insert_attachment_data', 'mp_media_assign_attachment_author', 10, 2);
 
 /**
+ * Resolves the WooCommerce Product Vendors term ID (stored in `_wcpv_vendor` post meta)
+ * so uploaded media appears in the provider's Media Library.
+ */
+function mp_media_resolve_upload_vendor_term_id($product_id = 0, $user_id = 0, $owner_user_id = 0) {
+    // 1. Programmatic / CLI override
+    if (!empty($GLOBALS['mp_media_forced_vendor_term_id'])) {
+        return absint($GLOBALS['mp_media_forced_vendor_term_id']);
+    }
+
+    $config   = mp_media_get_config();
+    $taxonomy = $config['provider_taxonomy'];
+
+    // 2. Administrator editing a product assigned to a provider
+    if ($product_id > 0 && get_post_type($product_id) === 'product' && taxonomy_exists($taxonomy)) {
+        $provider_terms = wp_get_post_terms($product_id, $taxonomy);
+        if (!is_wp_error($provider_terms) && !empty($provider_terms) && !empty($provider_terms[0]->term_id)) {
+            return absint($provider_terms[0]->term_id);
+        }
+    }
+
+    // 3. Target owner / edited user
+    $target_uid = $owner_user_id > 0 ? absint($owner_user_id) : absint($user_id);
+    if ($target_uid > 0) {
+        $active_vendor = get_user_meta($target_uid, '_wcpv_active_vendor', true);
+        if (is_numeric($active_vendor) && (int) $active_vendor > 0) {
+            return absint($active_vendor);
+        }
+
+        if (taxonomy_exists($taxonomy)) {
+            $target_user = get_user_by('id', $target_uid);
+            if ($target_user) {
+                $user_slug = !empty($target_user->user_nicename) ? $target_user->user_nicename : $target_user->user_login;
+                if ($user_slug !== '') {
+                    $term = get_term_by('slug', sanitize_title($user_slug), $taxonomy);
+                    if ($term && !is_wp_error($term) && !empty($term->term_id)) {
+                        return absint($term->term_id);
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Fallback from resolved upload alias
+    if (!empty($GLOBALS['mp_media_alias']) && $GLOBALS['mp_media_alias'] !== 'general' && taxonomy_exists($taxonomy)) {
+        $term = get_term_by('slug', sanitize_title((string) $GLOBALS['mp_media_alias']), $taxonomy);
+        if ($term && !is_wp_error($term) && !empty($term->term_id)) {
+            return absint($term->term_id);
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * Assigns `_wcpv_vendor` post meta on newly created attachments when uploaded
+ * by an administrator or via CLI so the provider sees the file in Media Library.
+ */
+function mp_media_assign_attachment_vendor_meta($attachment_id) {
+    $vendor_term_id = !empty($GLOBALS['mp_media_upload_vendor_term_id'])
+        ? absint($GLOBALS['mp_media_upload_vendor_term_id'])
+        : 0;
+    if ($vendor_term_id < 1) {
+        return;
+    }
+
+    if (PHP_SAPI !== 'cli' && !current_user_can('manage_options')) {
+        return;
+    }
+
+    if (!get_post_meta($attachment_id, '_wcpv_vendor', true)) {
+        update_post_meta($attachment_id, '_wcpv_vendor', $vendor_term_id);
+    }
+}
+add_action('add_attachment', 'mp_media_assign_attachment_vendor_meta', 10, 1);
+
+/**
  * Returns the next sequential media number for a given alias (1, 2, 3, ...).
  * Stored in a non-autoloaded option to keep SEO filenames unique and ordered.
  */
@@ -212,10 +291,15 @@ function mp_media_prefilter_upload($file) {
     $user_id    = mp_media_extract_target_user_id($referer_url);
     $alias      = mp_media_resolve_upload_alias($product_id, $user_id);
 
-    $GLOBALS['mp_media_context']           = $context;
-    $GLOBALS['mp_media_alias']             = $alias;
-    $GLOBALS['mp_media_upload_product_id'] = $product_id;
-    $GLOBALS['mp_media_upload_owner_id']   = mp_media_resolve_upload_owner_id($product_id, $user_id);
+    $GLOBALS['mp_media_context']               = $context;
+    $GLOBALS['mp_media_alias']                 = $alias;
+    $GLOBALS['mp_media_upload_product_id']     = $product_id;
+    $GLOBALS['mp_media_upload_owner_id']       = mp_media_resolve_upload_owner_id($product_id, $user_id);
+    $GLOBALS['mp_media_upload_vendor_term_id'] = mp_media_resolve_upload_vendor_term_id(
+        $product_id,
+        $user_id,
+        $GLOBALS['mp_media_upload_owner_id']
+    );
 
     $pathinfo = pathinfo(isset($file['name']) ? (string) $file['name'] : '');
     $ext      = isset($pathinfo['extension']) ? strtolower((string) $pathinfo['extension']) : '';

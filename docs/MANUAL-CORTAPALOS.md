@@ -421,7 +421,7 @@ Se pega completo en el SSH del VPS: crea `/tmp/migrate_providers.php`, lo corre 
 
 - Slug limpio derivado de `user_login` (escrito también en `user_nicename`) y correo `{slug.con.puntos}@topclassclub.com`.
 - Vínculo completo con **WooCommerce Product Vendors**: término en `wcpv_product_vendors`, `vendor_data`, `_wcpv_admin_id`, `_wcpv_active_vendor`, `_wcpv_vendor_approval = 'yes'` y capacidad `publish_products`.
-- Medios asignados como `post_author` de cada modelo (`mp_media_set_upload_context($slug, 'public', $dest_id)` + `['post_author' => $dest_id]` en `media_handle_sideload`) para que tanto la modelo como el admin los vean en su librería de Medios.
+- Medios asignados a la modelo (`post_author = $dest_id` y meta `_wcpv_vendor = $vendor_term_id`) mediante `mp_media_set_upload_context($slug, 'public', $dest_id, $vendor_term_id)` + `['post_author' => $dest_id]` en `media_handle_sideload`, para que tanto la modelo como el admin los vean en su librería de Medios.
 - Galería completa (sin recorte de 6 ítems).
 
 > **Seguridad:** reemplaza `'TU_PASSWORD_DEV'` antes de ejecutar en el VPS; no guardes contraseñas reales en el repo.
@@ -487,9 +487,10 @@ function load_src_usermeta($db, $user_id) {
     return $out;
 }
 
-function import_attachment_from_trans($db, $att_id, $slug, $owner_user_id = 0) {
-    $att_id        = (int) $att_id;
-    $owner_user_id = (int) $owner_user_id;
+function import_attachment_from_trans($db, $att_id, $slug, $owner_user_id = 0, $vendor_term_id = 0) {
+    $att_id         = (int) $att_id;
+    $owner_user_id  = (int) $owner_user_id;
+    $vendor_term_id = (int) $vendor_term_id;
     if ($att_id <= 0) return 0;
 
     $rel = '';
@@ -531,7 +532,7 @@ function import_attachment_from_trans($db, $att_id, $slug, $owner_user_id = 0) {
     }
 
     if (function_exists('mp_media_set_upload_context')) {
-        mp_media_set_upload_context($slug, 'public', $owner_user_id);
+        mp_media_set_upload_context($slug, 'public', $owner_user_id, $vendor_term_id);
     }
 
     $post_data = $owner_user_id > 0 ? ['post_author' => $owner_user_id] : [];
@@ -545,6 +546,10 @@ function import_attachment_from_trans($db, $att_id, $slug, $owner_user_id = 0) {
         @unlink($tmp_file);
         echo "   [WARN] Error importando {$filename}: {$new_id->get_error_message()}\n";
         return 0;
+    }
+
+    if ($vendor_term_id > 0) {
+        update_post_meta((int) $new_id, '_wcpv_vendor', $vendor_term_id);
     }
 
     return (int) $new_id;
@@ -621,6 +626,7 @@ while ($u = $res->fetch_assoc()) {
     $wp_user->add_cap('publish_products');
     update_user_meta($dest_id, '_wcpv_vendor_approval', 'yes');
 
+    $vendor_term_id = 0;
     if (taxonomy_exists('wcpv_product_vendors')) {
         $term = get_term_by('slug', $slug, 'wcpv_product_vendors');
         if ($term && !is_wp_error($term)) {
@@ -667,10 +673,10 @@ while ($u = $res->fetch_assoc()) {
         continue;
     }
 
-    $new_avatar = import_attachment_from_trans($src_db, $meta['vendor_image'] ?? 0, $slug, $dest_id);
+    $new_avatar = import_attachment_from_trans($src_db, $meta['vendor_image'] ?? 0, $slug, $dest_id, $vendor_term_id);
     if ($new_avatar) {
         update_field('field_688bac6914e0e', $new_avatar, $user_key);
-        echo " -> [AVATAR] ID {$new_avatar} (author={$dest_id}) => " . wp_get_attachment_image_url($new_avatar, 'card-thumb') . "\n";
+        echo " -> [AVATAR] ID {$new_avatar} (author={$dest_id}, vendor={$vendor_term_id}) => " . wp_get_attachment_image_url($new_avatar, 'card-thumb') . "\n";
     }
 
     $gal_count = max(0, (int) ($meta['vendor_gallery'] ?? 0));
@@ -680,10 +686,10 @@ while ($u = $res->fetch_assoc()) {
         $img_src = $meta["vendor_gallery_{$i}_image"] ?? 0;
         $vid_src = $meta["vendor_gallery_{$i}_video"] ?? '';
 
-        $new_img = $img_src ? import_attachment_from_trans($src_db, $img_src, $slug, $dest_id) : 0;
+        $new_img = $img_src ? import_attachment_from_trans($src_db, $img_src, $slug, $dest_id, $vendor_term_id) : 0;
         $new_vid = '';
         if ($type === 'video' && is_numeric($vid_src) && (int) $vid_src > 0) {
-            $new_vid = import_attachment_from_trans($src_db, (int) $vid_src, $slug, $dest_id);
+            $new_vid = import_attachment_from_trans($src_db, (int) $vid_src, $slug, $dest_id, $vendor_term_id);
         } elseif ($type === 'video' && is_string($vid_src)) {
             $new_vid = $vid_src;
         }
@@ -694,7 +700,7 @@ while ($u = $res->fetch_assoc()) {
                 'field_688e469ef3058' => $new_img ?: '',
                 'field_688e469ef3059' => $new_vid ?: '',
             ];
-            echo " -> [GALERÍA #{$i}] ({$type}) img={$new_img} (author={$dest_id})\n";
+            echo " -> [GALERÍA #{$i}] ({$type}) img={$new_img} (author={$dest_id}, vendor={$vendor_term_id})\n";
         }
     }
 
