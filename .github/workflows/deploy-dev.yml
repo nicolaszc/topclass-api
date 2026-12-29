@@ -54,7 +54,8 @@ jobs:
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-site-config \
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-aws-media-manager \
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-providers-data \
-              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-comments"
+              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-comments \
+              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-moods-banners"
 
       - name: Sync plugins
         env:
@@ -89,6 +90,7 @@ jobs:
           deploy_plugin "tc-aws-media-manager"
           deploy_plugin "tc-providers-data"
           deploy_plugin "tc-comments"
+          deploy_plugin "tc-moods-banners"
 
           echo ""
           echo "DEPLOY DEV COMPLETED."
