@@ -372,6 +372,29 @@
                 "append": ""
             },
             {
+                "key": "field_69520a1b7c006",
+                "label": "Precio oferta (opcional)",
+                "name": "provider_sale_price",
+                "aria-label": "",
+                "type": "number",
+                "instructions": "",
+                "required": 0,
+                "conditional_logic": 0,
+                "wrapper": {
+                    "width": "20",
+                    "class": "mobile-acf-50",
+                    "id": ""
+                },
+                "default_value": "",
+                "min": 1000,
+                "max": "",
+                "allow_in_bindings": 0,
+                "placeholder": "Ej: 80000",
+                "step": 1000,
+                "prepend": "$",
+                "append": ""
+            },
+            {
                 "key": "field_69520a1b7c001",
                 "label": "Pago online de servicio",
                 "name": "provider_online_payment",
@@ -432,7 +455,7 @@
                         "required": 1,
                         "conditional_logic": 0,
                         "wrapper": {
-                            "width": "45",
+                            "width": "35",
                             "class": "",
                             "id": ""
                         },
@@ -454,7 +477,7 @@
                         "required": 1,
                         "conditional_logic": 0,
                         "wrapper": {
-                            "width": "35",
+                            "width": "25",
                             "class": "",
                             "id": ""
                         },
@@ -463,6 +486,30 @@
                         "max": "",
                         "allow_in_bindings": 0,
                         "placeholder": "60000",
+                        "step": 1000,
+                        "prepend": "$",
+                        "append": "",
+                        "parent_repeater": "field_69520a1b7c002"
+                    },
+                    {
+                        "key": "field_69520a1b7c007",
+                        "label": "Oferta CLP",
+                        "name": "sale_price",
+                        "aria-label": "",
+                        "type": "number",
+                        "instructions": "",
+                        "required": 0,
+                        "conditional_logic": 0,
+                        "wrapper": {
+                            "width": "25",
+                            "class": "",
+                            "id": ""
+                        },
+                        "default_value": "",
+                        "min": 1000,
+                        "max": "",
+                        "allow_in_bindings": 0,
+                        "placeholder": "Opcional",
                         "step": 1000,
                         "prepend": "$",
                         "append": "",
@@ -478,7 +525,7 @@
                         "required": 0,
                         "conditional_logic": 0,
                         "wrapper": {
-                            "width": "20",
+                            "width": "15",
                             "class": "",
                             "id": ""
                         },

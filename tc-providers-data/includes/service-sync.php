@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
  * Reads additional service rates directly from raw user_meta (`provider_service_rates`).
  * Avoids slow ACF repeater formatting calls.
  *
- * @return array<int, array{key: string, label: string, price: int, active: bool}>
+ * @return array<int, array{key: string, label: string, price: int, sale_price: int|null, active: bool}>
  */
 function mp_providers_read_service_rates_raw($user_id) {
     $user_id = absint($user_id);
@@ -34,6 +34,9 @@ function mp_providers_read_service_rates_raw($user_id) {
         $price_raw = isset($meta["provider_service_rates_{$i}_price"][0])
             ? $meta["provider_service_rates_{$i}_price"][0]
             : '';
+        $sale_raw = isset($meta["provider_service_rates_{$i}_sale_price"][0])
+            ? $meta["provider_service_rates_{$i}_sale_price"][0]
+            : '';
         $active_key = "provider_service_rates_{$i}_active";
         $active     = isset($meta[$active_key][0]) ? ((string) $meta[$active_key][0] === '1') : true;
 
@@ -47,11 +50,14 @@ function mp_providers_read_service_rates_raw($user_id) {
             continue;
         }
 
+        $sale_price = mp_providers_normalize_sale_price($sale_raw, $price);
+
         $rates[] = array(
-            'key'    => $key,
-            'label'  => $label_raw,
-            'price'  => $price,
-            'active' => $active,
+            'key'        => $key,
+            'label'      => $label_raw,
+            'price'      => $price,
+            'sale_price' => $sale_price,
+            'active'     => $active,
         );
     }
 
@@ -63,9 +69,9 @@ function mp_providers_read_service_rates_raw($user_id) {
  * Always starts with the default '1 hora' option derived from the base profile price
  * (unless explicitly overridden by a '1-hora' row in the repeater).
  *
- * @return array<int, array{id: string, label: string, price: int, productId: int|null, variationId: int|null}>
+ * @return array<int, array{id: string, label: string, price: int, salePrice: int|null, productId: int|null, variationId: int|null}>
  */
-function mp_providers_build_service_options($user_id, $base_price, $online_payment) {
+function mp_providers_build_service_options($user_id, $base_price, $online_payment, $base_sale_price = null) {
     $base_price = (int) $base_price;
     if (!$online_payment || $base_price <= 0) {
         return array();
@@ -73,10 +79,11 @@ function mp_providers_build_service_options($user_id, $base_price, $online_payme
 
     $merged = array(
         '1-hora' => array(
-            'key'    => '1-hora',
-            'label'  => '1 hora',
-            'price'  => $base_price,
-            'active' => true,
+            'key'        => '1-hora',
+            'label'      => '1 hora',
+            'price'      => $base_price,
+            'sale_price' => mp_providers_normalize_sale_price($base_sale_price, $base_price),
+            'active'     => true,
         ),
     );
 
@@ -104,6 +111,7 @@ function mp_providers_build_service_options($user_id, $base_price, $online_payme
             'id'          => (string) $item['key'],
             'label'       => (string) $item['label'],
             'price'       => (int) $item['price'],
+            'salePrice'   => isset($item['sale_price']) ? $item['sale_price'] : null,
             'productId'   => $product_id,
             'variationId' => $variation_id ?: null,
         );
@@ -159,10 +167,11 @@ function mp_providers_sync_managed_service_product($post_id) {
     $running = true;
 
     try {
-        $online_payment = (bool) mp_providers_get_field('online_payment', $user_id);
-        $base_price_raw = mp_providers_get_field('price', $user_id);
-        $base_price     = is_numeric($base_price_raw) ? (int) round((float) $base_price_raw) : 0;
-        $product_id     = mp_providers_find_managed_service_product($user_id);
+        $online_payment  = (bool) mp_providers_get_field('online_payment', $user_id);
+        $base_price_raw  = mp_providers_get_field('price', $user_id);
+        $base_price      = is_numeric($base_price_raw) ? (int) round((float) $base_price_raw) : 0;
+        $base_sale_price = mp_providers_normalize_sale_price(mp_providers_get_field('sale_price', $user_id), $base_price);
+        $product_id      = mp_providers_find_managed_service_product($user_id);
 
         if (!$online_payment || $base_price <= 0) {
             if ($product_id > 0 && get_post_status($product_id) !== 'draft') {
@@ -177,10 +186,11 @@ function mp_providers_sync_managed_service_product($post_id) {
         // Collect all rates (active and inactive) so variations can be toggled cleanly.
         $all_rates = array(
             '1-hora' => array(
-                'key'    => '1-hora',
-                'label'  => '1 hora',
-                'price'  => $base_price,
-                'active' => true,
+                'key'        => '1-hora',
+                'label'      => '1 hora',
+                'price'      => $base_price,
+                'sale_price' => $base_sale_price,
+                'active'     => true,
             ),
         );
         foreach (mp_providers_read_service_rates_raw($user_id) as $row) {
@@ -296,7 +306,13 @@ function mp_providers_sync_managed_service_product($post_id) {
             $variation->set_parent_id($product_id);
             $variation->set_attributes(array('duracion' => $rate['label']));
             $variation->set_regular_price((string) $rate['price']);
-            $variation->set_price((string) $rate['price']);
+            if (!empty($rate['sale_price']) && (int) $rate['sale_price'] < (int) $rate['price']) {
+                $variation->set_sale_price((string) $rate['sale_price']);
+                $variation->set_price((string) $rate['sale_price']);
+            } else {
+                $variation->set_sale_price('');
+                $variation->set_price((string) $rate['price']);
+            }
             $variation->set_virtual(true);
             $variation->set_status($rate['active'] ? 'publish' : 'private');
             $variation->set_menu_order($menu_order);

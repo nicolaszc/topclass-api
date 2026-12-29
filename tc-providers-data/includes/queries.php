@@ -101,6 +101,10 @@ function mp_providers_format_provider($user, $summary = false) {
         return null;
     }
 
+    $sale_price = function_exists('mp_providers_normalize_sale_price')
+        ? mp_providers_normalize_sale_price(mp_providers_get_field('sale_price', $user_id), $price)
+        : null;
+
     $image_field = mp_providers_get_field('image', $user_id, false);
     $image_url   = mp_providers_extract_image_url($image_field, $config['thumb_size']);
 
@@ -142,6 +146,7 @@ function mp_providers_format_provider($user, $summary = false) {
         'availability'  => mp_providers_normalize_availability(mp_providers_get_field('availability', $user_id)),
         'services'      => array(),
         'priceFrom'     => $price,
+        'salePrice'     => $sale_price,
         'onlinePayment' => $online_payment,
         'image'         => $image_url,
         'categories'    => $categories,
@@ -202,7 +207,7 @@ function mp_providers_format_provider($user, $summary = false) {
     $height_raw = mp_providers_get_field('height', $user_id);
 
     $service_options = function_exists('mp_providers_build_service_options')
-        ? mp_providers_build_service_options($user_id, $price, $online_payment)
+        ? mp_providers_build_service_options($user_id, $price, $online_payment, $sale_price)
         : array();
 
     $payload['phoneFormatted']   = $phone_formatted;

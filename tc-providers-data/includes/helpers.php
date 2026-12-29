@@ -240,6 +240,24 @@ function mp_providers_normalize_availability($field) {
 }
 
 /**
+ * Normalizes an optional sale price. Returns integer only when > 0 and strictly
+ * lower than the regular price; otherwise returns null.
+ */
+function mp_providers_normalize_sale_price($raw_sale, $regular_price) {
+    $regular = (int) $regular_price;
+    if ($regular <= 0 || !is_numeric($raw_sale)) {
+        return null;
+    }
+
+    $sale = (int) round((float) $raw_sale);
+    if ($sale <= 0 || $sale >= $regular) {
+        return null;
+    }
+
+    return $sale;
+}
+
+/**
  * Formats a duration in milliseconds as M:SS.
  */
 function mp_providers_format_duration($duration_ms) {
