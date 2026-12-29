@@ -128,7 +128,7 @@ function mp_providers_extract_image_url($image_field, $preferred_size = 'card-th
         return null;
     }
 
-    if (is_string($image_field)) {
+    if (is_string($image_field) && !is_numeric(trim($image_field))) {
         return esc_url_raw($image_field);
     }
 
@@ -156,8 +156,8 @@ function mp_providers_extract_image_url($image_field, $preferred_size = 'card-th
         }
     }
 
-    if (is_numeric($image_field)) {
-        $attachment_id = (int) $image_field;
+    if (is_numeric(is_string($image_field) ? trim($image_field) : $image_field)) {
+        $attachment_id = (int) trim((string) $image_field);
         if ($preferred_size === 'full') {
             $full_url = wp_get_attachment_image_url($attachment_id, 'full');
             return $full_url ? esc_url_raw($full_url) : null;
