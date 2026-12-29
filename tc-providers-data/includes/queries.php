@@ -99,7 +99,7 @@ function mp_providers_format_provider($user) {
         return null;
     }
 
-    $image_field = mp_providers_get_field('image', $user_id);
+    $image_field = mp_providers_get_field('image', $user_id, false);
     $image_url   = mp_providers_extract_image_url($image_field, $config['thumb_size']);
 
     $shows_map  = (bool) mp_providers_get_field('shows_map', $user_id);
@@ -253,25 +253,21 @@ function mp_providers_format_media($user) {
     $user_id = (int) $user->ID;
     $slug    = sanitize_title($user->user_nicename !== '' ? $user->user_nicename : $user->user_login);
 
-    $gallery = mp_providers_get_field('gallery', $user_id);
+    $gallery = mp_providers_get_gallery_raw($user_id);
     $public  = array();
 
-    if (is_array($gallery)) {
+    if (!empty($gallery)) {
         $index = 1;
         foreach ($gallery as $item) {
-            if (!is_array($item)) {
-                continue;
-            }
-
             $type = isset($item['type']) ? strtolower((string) $item['type']) : 'image';
             if ($type === 'video') {
-                $video_src = !empty($item['video']) ? esc_url_raw((string) $item['video']) : null;
+                $video_src = !empty($item['video_url']) ? esc_url_raw((string) $item['video_url']) : null;
                 if (!$video_src) {
                     continue;
                 }
 
-                $thumb = !empty($item['image'])
-                    ? mp_providers_extract_image_url($item['image'], $config['thumb_size'])
+                $thumb = !empty($item['image_id'])
+                    ? mp_providers_extract_image_url($item['image_id'], $config['thumb_size'])
                     : null;
 
                 $public[] = array(
@@ -281,13 +277,13 @@ function mp_providers_format_media($user) {
                     'title' => $slug . '_' . $index,
                 );
             } else {
-                $image_field = isset($item['image']) ? $item['image'] : null;
-                $full_src    = mp_providers_extract_image_url($image_field, 'full');
+                $image_id = !empty($item['image_id']) ? (int) $item['image_id'] : 0;
+                $full_src = $image_id > 0 ? mp_providers_extract_image_url($image_id, 'full') : null;
                 if (!$full_src) {
                     continue;
                 }
 
-                $thumb = mp_providers_extract_image_url($image_field, $config['thumb_size']);
+                $thumb = mp_providers_extract_image_url($image_id, $config['thumb_size']);
 
                 $public[] = array(
                     'src'   => $full_src,

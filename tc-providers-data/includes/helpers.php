@@ -7,13 +7,13 @@ if (!defined('ABSPATH')) {
 /**
  * Reads an ACF field by literal key, falling back to native user_meta when ACF is inactive.
  */
-function mp_providers_get_acf($field_key, $user_key) {
+function mp_providers_get_acf($field_key, $user_key, $format_value = true) {
     if (empty($field_key)) {
         return null;
     }
 
     if (function_exists('get_field')) {
-        return get_field($field_key, $user_key);
+        return get_field($field_key, $user_key, $format_value);
     }
 
     if (is_string($user_key) && strpos($user_key, 'user_') === 0) {
@@ -30,13 +30,13 @@ function mp_providers_get_acf($field_key, $user_key) {
  * Reads a semantic profile field prioritizing agnostic provider_* keys,
  * with automatic fallback to legacy_field_map (vendor_*) and native user_meta.
  */
-function mp_providers_get_field($semantic_key, $user_id) {
+function mp_providers_get_field($semantic_key, $user_id, $format_value = true) {
     $config   = mp_providers_get_config();
     $user_key = 'user_' . absint($user_id);
 
     $primary_key = isset($config['field_map'][$semantic_key]) ? $config['field_map'][$semantic_key] : '';
     if ($primary_key !== '') {
-        $value = mp_providers_get_acf($primary_key, $user_key);
+        $value = mp_providers_get_acf($primary_key, $user_key, $format_value);
         if ($value !== null && $value !== '') {
             return $value;
         }
@@ -44,13 +44,78 @@ function mp_providers_get_field($semantic_key, $user_id) {
 
     $legacy_key = isset($config['legacy_field_map'][$semantic_key]) ? $config['legacy_field_map'][$semantic_key] : '';
     if ($legacy_key !== '' && $legacy_key !== $primary_key) {
-        $legacy_value = mp_providers_get_acf($legacy_key, $user_key);
+        $legacy_value = mp_providers_get_acf($legacy_key, $user_key, $format_value);
         if ($legacy_value !== null && $legacy_value !== '') {
             return $legacy_value;
         }
     }
 
     return null;
+}
+
+/**
+ * Reads the provider gallery directly from raw user_meta in a single lookup,
+ * avoiding ACF's get_field(..., true) / acf_get_attachment() overhead.
+ * Checks canonical `provider_gallery` first, then falls back to `vendor_gallery`.
+ *
+ * @return array<int, array{type: string, image_id: int, video_url: string}>
+ */
+function mp_providers_get_gallery_raw($user_id) {
+    $user_id = absint($user_id);
+    if ($user_id < 1) {
+        return array();
+    }
+
+    $meta = get_user_meta($user_id);
+    if (!is_array($meta) || empty($meta)) {
+        return array();
+    }
+
+    $prefix = '';
+    $count  = 0;
+    foreach (array('provider_gallery', 'vendor_gallery') as $candidate_prefix) {
+        if (isset($meta[$candidate_prefix][0]) && is_numeric($meta[$candidate_prefix][0])) {
+            $candidate_count = (int) $meta[$candidate_prefix][0];
+            if ($candidate_count > 0) {
+                $prefix = $candidate_prefix;
+                $count  = $candidate_count;
+                break;
+            }
+        }
+    }
+
+    if ($prefix === '' || $count < 1) {
+        return array();
+    }
+
+    $items = array();
+    for ($i = 0; $i < $count; $i++) {
+        $type_key  = $prefix . '_' . $i . '_type';
+        $image_key = $prefix . '_' . $i . '_image';
+        $video_key = $prefix . '_' . $i . '_video';
+
+        $type      = isset($meta[$type_key][0]) ? strtolower(trim((string) $meta[$type_key][0])) : 'image';
+        $image_id  = (isset($meta[$image_key][0]) && is_numeric($meta[$image_key][0])) ? (int) $meta[$image_key][0] : 0;
+        $video_raw = isset($meta[$video_key][0]) ? $meta[$video_key][0] : '';
+        $video_url = '';
+
+        if (is_numeric($video_raw) && (int) $video_raw > 0) {
+            $resolved = wp_get_attachment_url((int) $video_raw);
+            if ($resolved) {
+                $video_url = (string) $resolved;
+            }
+        } elseif (is_string($video_raw)) {
+            $video_url = trim($video_raw);
+        }
+
+        $items[] = array(
+            'type'      => $type !== '' ? $type : 'image',
+            'image_id'  => $image_id,
+            'video_url' => $video_url,
+        );
+    }
+
+    return $items;
 }
 
 /**
@@ -93,11 +158,19 @@ function mp_providers_extract_image_url($image_field, $preferred_size = 'card-th
 
     if (is_numeric($image_field)) {
         $attachment_id = (int) $image_field;
-        if ($preferred_size !== 'full') {
+        if ($preferred_size === 'full') {
+            $full_url = wp_get_attachment_image_url($attachment_id, 'full');
+            return $full_url ? esc_url_raw($full_url) : null;
+        }
+
+        $metadata = wp_get_attachment_metadata($attachment_id);
+        if (is_array($metadata) && !empty($metadata['sizes']) && is_array($metadata['sizes'])) {
             foreach ($candidates as $size_key) {
-                $sized_url = wp_get_attachment_image_url($attachment_id, $size_key);
-                if ($sized_url) {
-                    return esc_url_raw($sized_url);
+                if (isset($metadata['sizes'][$size_key])) {
+                    $sized_url = wp_get_attachment_image_url($attachment_id, $size_key);
+                    if ($sized_url) {
+                        return esc_url_raw($sized_url);
+                    }
                 }
             }
         }
