@@ -6,6 +6,97 @@ if (!defined('ABSPATH')) {
 
 add_action('admin_menu', 'mp_banners_register_admin_page');
 add_action('admin_enqueue_scripts', 'mp_banners_enqueue_admin_assets');
+add_filter('manage_users_columns', 'mp_moods_add_user_columns');
+add_filter('manage_users_custom_column', 'mp_moods_render_user_column', 10, 3);
+add_action('admin_head-users.php', 'mp_moods_users_column_styles');
+
+/**
+ * Adds Moods and Hero Banner summary columns to WP Admin Users list.
+ */
+function mp_moods_add_user_columns($columns) {
+    $columns['mp_moods_count'] = 'Moods';
+    $columns['mp_hero_banner'] = 'Hero Banner';
+    return $columns;
+}
+
+/**
+ * Renders the Moods count and Hero Banner status for each provider row.
+ */
+function mp_moods_render_user_column($output, $column_name, $user_id) {
+    if ($column_name !== 'mp_moods_count' && $column_name !== 'mp_hero_banner') {
+        return $output;
+    }
+
+    $config = mp_moods_banners_get_config();
+    $user   = get_userdata((int) $user_id);
+
+    if (!$user || !in_array($config['provider_role'], (array) $user->roles, true)) {
+        return '<span style="color:#8c8f94;">—</span>';
+    }
+
+    $moods = mp_moods_get_provider_moods_raw((int) $user_id);
+
+    if ($column_name === 'mp_moods_count') {
+        $total = count($moods);
+        if ($total === 0) {
+            return '<span style="color:#8c8f94;">0</span>';
+        }
+
+        $images = 0;
+        $videos = 0;
+        foreach ($moods as $item) {
+            if (($item['type'] ?? 'image') === 'video') {
+                $videos++;
+            } else {
+                $images++;
+            }
+        }
+
+        $parts = array();
+        if ($images > 0) {
+            $parts[] = $images . ' img';
+        }
+        if ($videos > 0) {
+            $parts[] = $videos . ' vid';
+        }
+
+        $detail = !empty($parts)
+            ? ' <span style="color:#646970;font-size:11px;">(' . esc_html(implode(', ', $parts)) . ')</span>'
+            : '';
+
+        return '<strong style="color:#007017;">' . esc_html((string) $total) . '</strong>' . $detail;
+    }
+
+    // mp_hero_banner
+    $banner = mp_banners_get_provider_banner_raw((int) $user_id);
+    if ($banner === null || empty($banner['image'])) {
+        return '<span style="color:#8c8f94;">No</span>';
+    }
+
+    $thumb = '<img src="' . esc_url($banner['image']) . '" alt="" style="width:48px;height:16px;object-fit:cover;border-radius:3px;vertical-align:middle;margin-right:6px;background:#f0f0f1;" />';
+
+    if (empty($moods)) {
+        return '<span style="display:inline-flex;align-items:center;" title="Necesita al menos 1 mood activo para salir en el Hero">'
+            . $thumb
+            . '<span style="color:#996800;font-weight:600;">Sí (sin mood)</span>'
+            . '</span>';
+    }
+
+    return '<span style="display:inline-flex;align-items:center;">'
+        . $thumb
+        . '<strong style="color:#007017;">Sí</strong>'
+        . '</span>';
+}
+
+/**
+ * Keeps Moods and Hero Banner columns compact on wp-admin/users.php.
+ */
+function mp_moods_users_column_styles() {
+    echo '<style>
+        th.column-mp_moods_count { width: 110px; }
+        th.column-mp_hero_banner { width: 130px; }
+    </style>';
+}
 
 /**
  * Registers the "Banners Home" admin screen (administrators only).
