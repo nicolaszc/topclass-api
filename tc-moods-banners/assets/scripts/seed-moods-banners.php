@@ -5,7 +5,11 @@
  * Usage:
  *   wp eval-file wp-content/plugins/tc-moods-banners/assets/scripts/seed-moods-banners.php
  *
- * Set MP_SEED_FORCE=1 to overwrite existing admin banners, moods, or vendor sliders.
+ * Flags (env vars):
+ *   MP_SEED_FORCE=1       Overwrite existing admin banners, moods, and vendor sliders.
+ *   MP_SEED_CLEAN=1       Clear provider moods & vendor slider meta before seeding.
+ *   MP_SEED_CLEAN_ADMIN=1 Also clear admin banners option when MP_SEED_CLEAN=1.
+ *   MP_SEED_CLEAN_ONLY=1  Exit immediately after cleaning.
  */
 
 if (!defined('ABSPATH')) {
@@ -13,7 +17,10 @@ if (!defined('ABSPATH')) {
     exit(1);
 }
 
-$force = getenv('MP_SEED_FORCE') === '1';
+$force       = getenv('MP_SEED_FORCE') === '1';
+$clean       = getenv('MP_SEED_CLEAN') === '1';
+$clean_admin = getenv('MP_SEED_CLEAN_ADMIN') === '1';
+$clean_only  = getenv('MP_SEED_CLEAN_ONLY') === '1';
 
 if (!function_exists('mp_moods_banners_get_config')) {
     fwrite(STDERR, "Plugin 'Moods & Hero Banners' must be active before running this seed.\n");
@@ -21,6 +28,85 @@ if (!function_exists('mp_moods_banners_get_config')) {
 }
 
 $config = mp_moods_banners_get_config();
+
+/* -------------------------------------------------------------------------
+ * 0. Optional clean step (MP_SEED_CLEAN=1)
+ * ---------------------------------------------------------------------- */
+if ($clean) {
+    $all_for_clean = mp_moods_get_provider_users();
+    $cleaned_users = 0;
+
+    foreach ($all_for_clean as $u) {
+        $uid = (int) $u->ID;
+        $old_count = (int) get_user_meta($uid, 'provider_moods', true);
+        if ($old_count > 0) {
+            for ($i = 0; $i < $old_count; $i++) {
+                foreach (array('type', 'image', 'video') as $sub) {
+                    delete_user_meta($uid, "provider_moods_{$i}_{$sub}");
+                    delete_user_meta($uid, "_provider_moods_{$i}_{$sub}");
+                }
+            }
+        }
+        delete_user_meta($uid, 'provider_moods');
+        delete_user_meta($uid, '_provider_moods');
+        delete_user_meta($uid, 'provider_slider_home_image');
+        delete_user_meta($uid, '_provider_slider_home_image');
+        delete_user_meta($uid, 'provider_slider_home_description');
+        delete_user_meta($uid, '_provider_slider_home_description');
+        $cleaned_users++;
+    }
+
+    if ($clean_admin) {
+        delete_option($config['admin_banners_option']);
+        delete_option($config['settings_option']);
+        echo "[CLEAN] Cleared admin banners and settings options.\n";
+    }
+
+    echo "[CLEAN] Cleared provider_moods & provider_slider_home on {$cleaned_users} providers.\n";
+
+    if ($clean_only) {
+        echo "[CLEAN] MP_SEED_CLEAN_ONLY=1 set; exiting.\n";
+        exit(0);
+    }
+
+    // After cleaning, seed cleanly without skipping existing checks
+    $force = true;
+}
+
+/**
+ * Ensures the watermark-free hero-banner (-WxH.webp) sub-size exists for an attachment.
+ * Runs wp_update_image_subsizes() only when hero-banner is missing and local file exists.
+ */
+function mp_seed_ensure_banner_subsize($attachment_id) {
+    $attachment_id = absint($attachment_id);
+    if ($attachment_id < 1) {
+        return '';
+    }
+
+    $config      = mp_moods_banners_get_config();
+    $banner_size = $config['banner_size'];
+    $att_meta    = wp_get_attachment_metadata($attachment_id);
+    $has_size    = is_array($att_meta) && !empty($att_meta['sizes'][$banner_size]);
+
+    if (!$has_size) {
+        $file = get_attached_file($attachment_id);
+        if ($file && file_exists($file)) {
+            if (!function_exists('wp_update_image_subsizes')) {
+                require_once ABSPATH . 'wp-admin/includes/image.php';
+            }
+            $updated = wp_update_image_subsizes($attachment_id);
+            if (!is_wp_error($updated) && is_array($updated) && !empty($updated['sizes'][$banner_size])) {
+                $sz = $updated['sizes'][$banner_size];
+                echo "   -> Generated {$banner_size} ({$sz['width']}x{$sz['height']}) for attachment #{$attachment_id}\n";
+            }
+        } else {
+            echo "   -> [WARN] Local file missing for attachment #{$attachment_id}; cannot generate {$banner_size}\n";
+        }
+    }
+
+    $url = wp_get_attachment_image_url($attachment_id, $banner_size);
+    return $url ? (string) $url : (string) wp_get_attachment_url($attachment_id);
+}
 
 /* -------------------------------------------------------------------------
  * 1. Seed 3 current admin hero banners + max_slides = 5
@@ -272,11 +358,13 @@ foreach ($all_users as $user) {
                 update_user_meta($user_id, '_provider_slider_home_image', 'field_688c5d5eeb1a8');
                 update_user_meta($user_id, 'provider_slider_home_description', $subtitle);
                 update_user_meta($user_id, '_provider_slider_home_description', 'field_688c5d1eeb1a6');
-                echo "[HERO] Seeded banner for {$slug} (ID {$user_id}): attachment #{$banner_image_id}.\n";
+                $banner_url = mp_seed_ensure_banner_subsize($banner_image_id);
+                echo "[HERO] Seeded banner for {$slug} (ID {$user_id}): attachment #{$banner_image_id} => {$banner_url}\n";
                 $banners_seeded++;
             }
         } else {
-            echo "[HERO] Kept existing banner for {$slug} (ID {$user_id}).\n";
+            $banner_url = mp_seed_ensure_banner_subsize((int) $existing_banner);
+            echo "[HERO] Kept existing banner for {$slug} (ID {$user_id}) => {$banner_url}\n";
             $banners_seeded++;
         }
     }

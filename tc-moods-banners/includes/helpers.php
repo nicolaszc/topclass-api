@@ -258,13 +258,86 @@ function mp_moods_get_provider_moods_raw($user_id, $meta = null) {
 }
 
 /**
+ * Reads up to $limit gallery images as dynamic mood fallback items
+ * without writing anything to provider_moods in the database.
+ *
+ * @return array<int, array{type: string, src: string, thumb: string|null, duration: int}>
+ */
+function mp_moods_get_gallery_fallback_items($user_id, $meta = null, $limit = 3) {
+    $user_id = absint($user_id);
+    if ($user_id < 1 || $limit < 1) {
+        return array();
+    }
+
+    $config = mp_moods_banners_get_config();
+    if (!is_array($meta)) {
+        $meta = get_user_meta($user_id);
+    }
+    if (!is_array($meta) || empty($meta)) {
+        return array();
+    }
+
+    $prefix = '';
+    $count  = 0;
+    foreach (array('provider_gallery', 'vendor_gallery') as $candidate_prefix) {
+        if (isset($meta[$candidate_prefix][0]) && is_numeric($meta[$candidate_prefix][0])) {
+            $candidate_count = (int) $meta[$candidate_prefix][0];
+            if ($candidate_count > 0) {
+                $prefix = $candidate_prefix;
+                $count  = $candidate_count;
+                break;
+            }
+        }
+    }
+
+    if ($prefix === '' || $count < 1) {
+        return array();
+    }
+
+    $items = array();
+    for ($i = 0; $i < $count; $i++) {
+        if (count($items) >= $limit) {
+            break;
+        }
+
+        $type      = isset($meta[$prefix . '_' . $i . '_type'][0]) ? strtolower(trim((string) $meta[$prefix . '_' . $i . '_type'][0])) : 'image';
+        $image_raw = $meta[$prefix . '_' . $i . '_image'][0] ?? '';
+
+        if ($type === 'video') {
+            continue;
+        }
+
+        $image_url = mp_moods_resolve_image_url($image_raw, 'full');
+        if ($image_url === '') {
+            continue;
+        }
+        $thumb_url = mp_moods_resolve_image_url($image_raw, $config['thumb_size']);
+        $items[] = array(
+            'type'     => 'image',
+            'src'      => $image_url,
+            'thumb'    => $thumb_url !== '' ? $thumb_url : $image_url,
+            'duration' => (int) $config['image_duration_sec'],
+        );
+    }
+
+    return $items;
+}
+
+/**
  * Builds the full payload for GET /wp-json/mp/v1/moods.
- * Only providers with at least 1 valid mood item are included.
+ * - Providers with explicit moods are always included.
+ * - Providers without explicit moods are NOT shown when explicit moods already reach
+ *   min_mood_providers (9).
+ * - If fewer than 9 providers have explicit moods, fills up to 9 dynamically from
+ *   other providers' galleries (max 3 photos each) without saving anything to the DB.
  */
 function mp_moods_get_all() {
-    $config    = mp_moods_banners_get_config();
-    $users     = mp_moods_get_provider_users();
-    $providers = array();
+    $config        = mp_moods_banners_get_config();
+    $min_providers = (int) $config['min_mood_providers'];
+    $fallback_max  = (int) $config['fallback_gallery_items'];
+    $users         = mp_moods_get_provider_users();
+    $explicit      = array();
+    $candidates    = array();
 
     foreach ($users as $user) {
         if (!$user instanceof WP_User) {
@@ -274,19 +347,45 @@ function mp_moods_get_all() {
         $summary = mp_moods_get_provider_meta_summary($user);
         $items   = mp_moods_get_provider_moods_raw($summary['providerId'], $summary['meta']);
 
-        if (empty($items)) {
-            continue;
+        if (!empty($items)) {
+            $explicit[] = array(
+                'providerId'   => $summary['providerId'],
+                'slug'         => $summary['slug'],
+                'name'         => $summary['name'],
+                'image'        => $summary['image'],
+                'location'     => $summary['location'],
+                'availability' => $summary['availability'],
+                'items'        => $items,
+            );
+        } else {
+            $candidates[] = $summary;
         }
+    }
 
-        $providers[] = array(
-            'providerId'   => $summary['providerId'],
-            'slug'         => $summary['slug'],
-            'name'         => $summary['name'],
-            'image'        => $summary['image'],
-            'location'     => $summary['location'],
-            'availability' => $summary['availability'],
-            'items'        => $items,
-        );
+    $providers = $explicit;
+    if (count($providers) < $min_providers && !empty($candidates)) {
+        foreach ($candidates as $summary) {
+            if (count($providers) >= $min_providers) {
+                break;
+            }
+            $fallback_items = mp_moods_get_gallery_fallback_items(
+                $summary['providerId'],
+                $summary['meta'],
+                $fallback_max
+            );
+            if (empty($fallback_items)) {
+                continue;
+            }
+            $providers[] = array(
+                'providerId'   => $summary['providerId'],
+                'slug'         => $summary['slug'],
+                'name'         => $summary['name'],
+                'image'        => $summary['image'],
+                'location'     => $summary['location'],
+                'availability' => $summary['availability'],
+                'items'        => $fallback_items,
+            );
+        }
     }
 
     return array(
@@ -330,9 +429,14 @@ function mp_banners_get_admin_banners($only_active = false) {
         $image    = '';
 
         if ($image_id > 0) {
-            $resolved = wp_get_attachment_url($image_id);
-            if ($resolved) {
-                $image = (string) $resolved;
+            $sized = wp_get_attachment_image_url($image_id, $config['banner_size']);
+            if ($sized) {
+                $image = (string) $sized;
+            } else {
+                $resolved = wp_get_attachment_url($image_id);
+                if ($resolved) {
+                    $image = (string) $resolved;
+                }
             }
         }
         if ($image === '' && !empty($row['image']) && is_string($row['image'])) {
@@ -400,7 +504,8 @@ function mp_banners_get_provider_banner_raw($user_id, $meta = null) {
         }
     }
 
-    $image_url = mp_moods_resolve_image_url($image_raw, 'full');
+    $config    = mp_moods_banners_get_config();
+    $image_url = mp_moods_resolve_image_url($image_raw, $config['banner_size']);
     if ($image_url === '') {
         return null;
     }
