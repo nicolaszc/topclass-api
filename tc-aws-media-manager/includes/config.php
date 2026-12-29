@@ -56,6 +56,10 @@ function mp_media_get_config() {
         'thumb_size_name'         => 'card-thumb',
         'thumb_width'             => 300,
         'thumb_height'            => 400,
+        'max_landscape_width'     => 1280,
+        'max_landscape_height'    => 720,
+        'max_portrait_width'      => 720,
+        'max_portrait_height'     => 1280,
         'provider_taxonomy'       => $provider_taxonomy,
     );
 }

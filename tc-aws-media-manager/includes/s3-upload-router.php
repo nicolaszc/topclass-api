@@ -152,20 +152,63 @@ add_filter('wp_handle_upload_prefilter', 'mp_media_prefilter_upload', 1);
 add_filter('wp_handle_sideload_prefilter', 'mp_media_prefilter_upload', 1);
 
 /**
- * Converts uploaded JPEG/PNG images to WebP right after WordPress moves them
- * into uploads/ (works for both browser uploads and CLI media_handle_sideload).
+ * Computes proportional target dimensions fitting inside the configured modal box
+ * (1280x720 landscape / 720x1280 portrait) without cropping or upscaling smaller images.
+ *
+ * @return array{width: int, height: int, resized: bool}
  */
-function mp_media_convert_uploaded_to_webp($upload) {
-    if (defined('MP_CONVERT_IMAGES_TO_WEBP') && !MP_CONVERT_IMAGES_TO_WEBP) {
-        return $upload;
+function mp_media_compute_modal_dimensions($width, $height) {
+    $width  = (int) $width;
+    $height = (int) $height;
+
+    if ($width < 1 || $height < 1) {
+        return array(
+            'width'   => $width,
+            'height'  => $height,
+            'resized' => false,
+        );
     }
 
+    $config = mp_media_get_config();
+    if ($height > $width) {
+        $max_w = isset($config['max_portrait_width']) ? (int) $config['max_portrait_width'] : 720;
+        $max_h = isset($config['max_portrait_height']) ? (int) $config['max_portrait_height'] : 1280;
+    } else {
+        $max_w = isset($config['max_landscape_width']) ? (int) $config['max_landscape_width'] : 1280;
+        $max_h = isset($config['max_landscape_height']) ? (int) $config['max_landscape_height'] : 720;
+    }
+
+    if ($width <= $max_w && $height <= $max_h) {
+        return array(
+            'width'   => $width,
+            'height'  => $height,
+            'resized' => false,
+        );
+    }
+
+    $scale = min($max_w / $width, $max_h / $height);
+
+    return array(
+        'width'   => max(1, (int) round($width * $scale)),
+        'height'  => max(1, (int) round($height * $scale)),
+        'resized' => true,
+    );
+}
+
+/**
+ * Optimizes uploaded JPEG/PNG/WebP images right after WordPress moves them into uploads/
+ * (before attachment metadata generation and S3 offload):
+ * - Applies EXIF orientation when available.
+ * - Downscales proportionally to fit 1280x720 (landscape) / 720x1280 (portrait), never upscaling.
+ * - Converts JPEG/PNG to WebP when enabled and supported.
+ */
+function mp_media_optimize_uploaded_image($upload) {
     if (!is_array($upload) || !empty($upload['error']) || empty($upload['file']) || empty($upload['type'])) {
         return $upload;
     }
 
     $mime = strtolower((string) $upload['type']);
-    if ($mime !== 'image/jpeg' && $mime !== 'image/png') {
+    if ($mime !== 'image/jpeg' && $mime !== 'image/png' && $mime !== 'image/webp') {
         return $upload;
     }
 
@@ -175,21 +218,50 @@ function mp_media_convert_uploaded_to_webp($upload) {
     }
 
     $editor = wp_get_image_editor($source_path);
-    if (is_wp_error($editor) || !$editor->supports_mime_type('image/webp')) {
+    if (is_wp_error($editor)) {
         return $upload;
     }
 
     if (method_exists($editor, 'maybe_exif_rotate')) {
         $editor->maybe_exif_rotate();
     }
-    $editor->set_quality(88);
 
-    $webp_path = preg_replace('/\.(jpe?g|png)$/i', '.webp', $source_path);
-    if (!is_string($webp_path) || $webp_path === '' || $webp_path === $source_path) {
+    $size   = method_exists($editor, 'get_size') ? $editor->get_size() : array();
+    $orig_w = isset($size['width']) ? (int) $size['width'] : 0;
+    $orig_h = isset($size['height']) ? (int) $size['height'] : 0;
+    $target = mp_media_compute_modal_dimensions($orig_w, $orig_h);
+
+    $convert_to_webp = (
+        $mime !== 'image/webp'
+        && (!defined('MP_CONVERT_IMAGES_TO_WEBP') || MP_CONVERT_IMAGES_TO_WEBP)
+        && $editor->supports_mime_type('image/webp')
+    );
+
+    if (!$target['resized'] && !$convert_to_webp) {
         return $upload;
     }
 
-    $saved = $editor->save($webp_path, 'image/webp');
+    if ($target['resized']) {
+        $resized = $editor->resize($target['width'], $target['height'], false);
+        if (is_wp_error($resized)) {
+            return $upload;
+        }
+    }
+
+    $editor->set_quality(88);
+
+    if ($convert_to_webp) {
+        $save_mime = 'image/webp';
+        $save_path = preg_replace('/\.(jpe?g|png)$/i', '.webp', $source_path);
+        if (!is_string($save_path) || $save_path === '' || $save_path === $source_path) {
+            return $upload;
+        }
+    } else {
+        $save_mime = $mime;
+        $save_path = $source_path;
+    }
+
+    $saved = $editor->save($save_path, $save_mime);
     if (is_wp_error($saved) || empty($saved['path']) || !file_exists($saved['path'])) {
         return $upload;
     }
@@ -197,19 +269,19 @@ function mp_media_convert_uploaded_to_webp($upload) {
     $final_path = (string) $saved['path'];
     if ($final_path !== $source_path) {
         @unlink($source_path);
+        $old_name       = basename($source_path);
+        $new_name       = basename($final_path);
+        $upload['file'] = $final_path;
+        if (!empty($upload['url'])) {
+            $upload['url'] = str_replace($old_name, $new_name, (string) $upload['url']);
+        }
     }
 
-    $old_name      = basename($source_path);
-    $new_name      = basename($final_path);
-    $upload['file'] = $final_path;
-    $upload['type'] = 'image/webp';
-    if (!empty($upload['url'])) {
-        $upload['url'] = str_replace($old_name, $new_name, (string) $upload['url']);
-    }
+    $upload['type'] = $save_mime;
 
     return $upload;
 }
-add_filter('wp_handle_upload', 'mp_media_convert_uploaded_to_webp', 5);
+add_filter('wp_handle_upload', 'mp_media_optimize_uploaded_image', 5);
 
 /**
  * Dynamically sets the S3 object prefix in WP Offload Media (AS3CF):
