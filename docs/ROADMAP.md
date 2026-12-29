@@ -15,18 +15,18 @@
 - [x] `delete-s3-original-file.py` updated for `public_watermark` + `dev/` preview routing.
 - [x] `topclass-video-processor.py` guarded to private prefixes + multi-brand asset fallback.
 - [x] Pillow Lambda layer attached and verified (photo + video).
-- [ ] Re-upload updated `topclass-public-watermark.py` (with `-WxH` thumbnail skip) to AWS Lambda.
+- [x] `topclass-public-watermark.py` deployed with `-WxH` thumbnail skip, `alpha_composite` (no alpha cutout), `getbbox()` centering, proportional `1280×720`/`720×1280` fit, `15%` landscape / `20%` portrait watermark, high-res fallback (`watermark_1280.png`), and optional `CLOUDFRONT_DISTRIBUTION_ID` auto-invalidation.
 
 ### Backend (`topclass-api` → `api-dev.topclassclub.com`)
 - [x] `tc-site-config` (`Site Config`) — config, branding/logo, ACF theme reader, hardening, `/site-config`.
-- [x] `tc-aws-media-manager` (`AWS Media Manager`) — `card-thumb` 300×400, S3 router, `/video-preview`, `secure-streaming` placeholder.
-- [x] `tc-providers-data` (`Providers Data`) — `/providers`, `/providers-media` (`public` + `private`), strict typing, English polish.
+- [x] `tc-aws-media-manager` (`AWS Media Manager`) — `card-thumb` 300×400, S3 router with pre-S3 modal resize (`1280×720`/`720×1280`), automatic `post_author` + `_wcpv_vendor` assignment for Admin/CLI uploads, `/video-preview`, `secure-streaming` placeholder.
+- [x] `tc-providers-data` (`Providers Data`) — `/providers`, `/providers-media` (`public` + `private`), fast raw-meta gallery resolution (eliminated 85.5s ACF overhead / 504 timeout), `wp_kses()` description sanitizer, strict typing, English polish.
 - [x] Clean ACF JSON export (`tc-providers-data/assets/acf-exports/provider-profile.json`, `provider_*` keys, admin+provider rule, Spanish UI labels).
 - [x] Activate the 3 plugins in `api-dev` & import `provider-profile.json`.
-- [x] Configure WP Offload Media (`AS3CF_SETTINGS`) in `api-dev` (`tcc-s3-cdn` + `cdn.topclassclub.com`).
-- [x] Initial CLI migration test (`3` providers from `trans` → `api-dev`) & live JSON verification of `/providers` and `/providers-media`.
-- [ ] Fix `AS3CF_SETTINGS` `delivery-provider` key (compare against `trans`'s `tantan_wordpress_s3`) so media URLs return `https://cdn.topclassclub.com/...` instead of `https://tcc-s3-cdn.s3.us-east-2.amazonaws.com/...`.
-- [ ] Upgrade CLI migration script (`wcpv_product_vendors` term + `vendor_data` + `_wcpv_active_vendor`, and `user_login` slug cleanup for renamed users like `angeles-cid` → `modelo-testing`) and migrate all 27 providers from `trans`.
+- [x] Configure WP Offload Media (`AS3CF_SETTINGS`) in `api-dev` (`tcc-s3-cdn`, `delivery-provider => 'aws'`, serving `https://cdn.topclassclub.com/...`).
+- [x] Initial CLI migration test (`3` providers) & live JSON verification of `/providers` and `/providers-media`.
+- [x] Full CLI migration (`27` providers from `trans` → `api-dev`) with WCPV terms (`_wcpv_admin_id`, `_wcpv_active_vendor`, `_wcpv_vendor_approval`, `publish_products`), `user_login` slug cleanup, `post_author`, and `_wcpv_vendor` on attachments (visible in both Admin and provider Media Library).
+- [ ] Review minor gallery vs. private-content video edge cases in `modelo-testing` when enabling private content tests.
 - [ ] *(After live endpoints are validated)* Analyze live REST vs. static JSON per endpoint (freshness for uploads/sales vs. performance), wire `exporter.php` + cron JSON snapshots as emergency failover backups, and add per-endpoint source env vars in Vercel.
 - [ ] Build `comments` endpoint (decide: standalone `tc-comments` plugin vs module) — on-the-fly, paginated, SWR HTTP cache.
 

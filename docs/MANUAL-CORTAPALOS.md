@@ -712,5 +712,91 @@ while ($u = $res->fetch_assoc()) {
 echo "\n=== MIGRACIÓN COMPLETADA ===\n";
 EOF
 
+# Prueba con 3 providers:
 sudo -u www-data php /tmp/migrate_providers.php 3
+
+# Migración completa (los 27 providers; salta los que ya tienen provider_image):
+sudo -u www-data php /tmp/migrate_providers.php 50
 ```
+
+---
+
+## 12. Limpieza total (Flush / Reset de `api-dev`, S3 y CloudFront)
+
+Borra de forma limpia todos los attachments (disparando el borrado en S3 vía WP Offload Media), todos los usuarios no-admin (`ID != 1`), todos los términos de `wcpv_product_vendors`, el contador secuencial `mp_media_counters` y el caché de WordPress. **Nunca borra al admin (`ID = 1`).**
+
+```bash
+cat <<'EOF' > /tmp/clean_dev_providers.php
+<?php
+if (PHP_SAPI !== 'cli') {
+    exit("CLI only.\n");
+}
+
+$_SERVER['HTTP_HOST']   = 'api-dev.topclassclub.com';
+$_SERVER['SERVER_NAME'] = 'api-dev.topclassclub.com';
+$_SERVER['HTTPS']       = 'on';
+
+require_once '/var/www/api-dev.topclassclub.com/html/wp-load.php';
+require_once ABSPATH . 'wp-admin/includes/user.php';
+
+$attachments = get_posts([
+    'post_type'      => 'attachment',
+    'post_status'    => 'any',
+    'posts_per_page' => -1,
+    'fields'         => 'ids',
+]);
+$del_att = 0;
+foreach ($attachments as $att_id) {
+    if (wp_delete_attachment((int) $att_id, true)) {
+        $del_att++;
+    }
+}
+
+$users = get_users([
+    'exclude' => [1],
+    'fields'  => 'ids',
+]);
+$del_usr = 0;
+foreach ($users as $uid) {
+    if (wp_delete_user((int) $uid)) {
+        $del_usr++;
+    }
+}
+
+$del_terms = 0;
+if (taxonomy_exists('wcpv_product_vendors')) {
+    $terms = get_terms([
+        'taxonomy'   => 'wcpv_product_vendors',
+        'hide_empty' => false,
+        'fields'     => 'ids',
+    ]);
+    if (!is_wp_error($terms)) {
+        foreach ($terms as $tid) {
+            $res = wp_delete_term((int) $tid, 'wcpv_product_vendors');
+            if ($res && !is_wp_error($res)) {
+                $del_terms++;
+            }
+        }
+    }
+}
+
+delete_option('mp_media_counters');
+wp_cache_flush();
+
+echo "FLUSH OK => attachments={$del_att}, users={$del_usr}, vendor_terms={$del_terms}, mp_media_counters=reset\n";
+EOF
+
+sudo -u www-data php /tmp/clean_dev_providers.php && rm -f /tmp/clean_dev_providers.php
+```
+
+### Checklist post-flush (S3 + CloudFront + caché local)
+1. **S3 (`tcc-s3-cdn`):** confirma que `dev/trans/public/` esté vacío (si quedó alguna carpeta residual de pruebas manuales, bórrala desde la consola de S3).
+2. **CloudFront (`cdn.topclassclub.com`):** si vas a volver a subir con los mismos nombres (`modelo-testing-1.webp`, etc.) y no tienes `CLOUDFRONT_DISTRIBUTION_ID` activo en la Lambda, crea una invalidación `/dev/*` en **CloudFront → Distributions → Invalidations** *(esperar a `Completed`, ~15s)*.
+3. **Verificación real sin caché del navegador (en macOS):**
+   ```bash
+   # Headers reales en S3/CloudFront (dimensiones, watermarked, Cache hit/miss):
+   curl -sI "https://cdn.topclassclub.com/dev/trans/public/SLUG/YYYY/MM/ARCHIVO.webp" | grep -iE "last-modified|x-amz-meta|x-cache|age|content-length"
+
+   # Descargar y revisar dimensiones reales + abrir sin caché de Chrome:
+   curl -s "https://cdn.topclassclub.com/dev/trans/public/SLUG/YYYY/MM/ARCHIVO.webp" -o /tmp/test.webp && sips -g pixelWidth -g pixelHeight /tmp/test.webp && open /tmp/test.webp
+   ```

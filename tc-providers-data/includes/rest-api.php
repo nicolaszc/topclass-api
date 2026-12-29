@@ -43,6 +43,7 @@ function mp_providers_rest_list($request) {
     $filters = array(
         'location' => $request->get_param('location'),
         'slug'     => $request->get_param('slug'),
+        'view'     => $request->get_param('view'),
     );
 
     return mp_providers_json_response(mp_providers_get_all($filters));

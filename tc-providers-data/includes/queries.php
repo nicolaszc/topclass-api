@@ -66,9 +66,11 @@ function mp_providers_normalize_height($raw) {
 
 /**
  * Builds a normalized provider payload matching the frontend Provider interface.
+ * When $summary is true, returns only lightweight card fields (skipping description
+ * and full profile ACF reads) for fast Home rendering.
  * Returns null if required fields (name, slug, priceFrom, location) are missing.
  */
-function mp_providers_format_provider($user) {
+function mp_providers_format_provider($user, $summary = false) {
     if (!$user instanceof WP_User) {
         return null;
     }
@@ -102,26 +104,10 @@ function mp_providers_format_provider($user) {
     $image_field = mp_providers_get_field('image', $user_id, false);
     $image_url   = mp_providers_extract_image_url($image_field, $config['thumb_size']);
 
-    $shows_map  = (bool) mp_providers_get_field('shows_map', $user_id);
-    $map_field  = mp_providers_get_field('google_map', $user_id);
-    $lat        = ($shows_map && is_array($map_field) && isset($map_field['lat']) && is_numeric($map_field['lat'])) ? (float) $map_field['lat'] : null;
-    $lng        = ($shows_map && is_array($map_field) && isset($map_field['lng']) && is_numeric($map_field['lng'])) ? (float) $map_field['lng'] : null;
-
-    $schedule_full = mp_providers_get_field('schedule', $user_id);
-    if ($schedule_full) {
-        $schedule = 'Full-time';
-    } else {
-        $from     = trim((string) mp_providers_get_field('schedule_from', $user_id));
-        $to       = trim((string) mp_providers_get_field('schedule_to', $user_id));
-        $schedule = ($from !== '' && $to !== '') ? ('de ' . $from . ' a ' . $to) : null;
-    }
-
-    $country_field   = mp_providers_get_field('country', $user_id);
-    $country_label   = is_array($country_field) ? (string) ($country_field['label'] ?? '') : (string) $country_field;
-    $residence_field = mp_providers_get_field('residence', $user_id);
-    $residence_label = is_array($residence_field) ? (string) ($residence_field['label'] ?? '') : (string) $residence_field;
-    $state_raw       = mp_providers_get_field('state', $user_id);
-    $state_label     = is_array($state_raw) ? (string) ($state_raw['label'] ?? $state_raw['value'] ?? '') : (string) $state_raw;
+    $shows_map = (bool) mp_providers_get_field('shows_map', $user_id);
+    $map_field = $shows_map ? mp_providers_get_field('google_map', $user_id) : null;
+    $lat       = ($shows_map && is_array($map_field) && isset($map_field['lat']) && is_numeric($map_field['lat'])) ? (float) $map_field['lat'] : null;
+    $lng       = ($shows_map && is_array($map_field) && isset($map_field['lng']) && is_numeric($map_field['lng'])) ? (float) $map_field['lng'] : null;
 
     $rank_raw = mp_providers_get_field('rank', $user_id);
     $rank     = is_numeric($rank_raw) ? max(0, min(3, (int) $rank_raw)) : 0;
@@ -141,11 +127,53 @@ function mp_providers_format_provider($user) {
         $phone = (string) preg_replace('/\D+/', '', $raw_phone);
     }
 
+    $payload = array(
+        'id'           => $user_id,
+        'slug'         => $slug,
+        'name'         => $full_name,
+        'title'        => $config['default_title'],
+        'location'     => $district_label !== '' ? $district_label : $district_value,
+        'phone'        => $phone,
+        'availability' => mp_providers_normalize_availability(mp_providers_get_field('availability', $user_id)),
+        'services'     => array(),
+        'priceFrom'    => $price,
+        'image'        => $image_url,
+        'categories'   => $categories,
+        'featured'     => $featured,
+        'rank'         => $rank,
+        'description'  => '',
+    );
+
+    if ($lat !== null && $lng !== null) {
+        $payload['lat'] = $lat;
+        $payload['lng'] = $lng;
+    }
+
+    if ($summary) {
+        return $payload;
+    }
+
     if (function_exists('mp_site_format_phone')) {
         $phone_formatted = mp_site_format_phone($phone);
     } else {
         $phone_formatted = $phone !== '' ? $phone : null;
     }
+
+    $schedule_full = mp_providers_get_field('schedule', $user_id);
+    if ($schedule_full) {
+        $schedule = 'Full-time';
+    } else {
+        $from     = trim((string) mp_providers_get_field('schedule_from', $user_id));
+        $to       = trim((string) mp_providers_get_field('schedule_to', $user_id));
+        $schedule = ($from !== '' && $to !== '') ? ('de ' . $from . ' a ' . $to) : null;
+    }
+
+    $country_field   = mp_providers_get_field('country', $user_id);
+    $country_label   = is_array($country_field) ? (string) ($country_field['label'] ?? '') : (string) $country_field;
+    $residence_field = mp_providers_get_field('residence', $user_id);
+    $residence_label = is_array($residence_field) ? (string) ($residence_field['label'] ?? '') : (string) $residence_field;
+    $state_raw       = mp_providers_get_field('state', $user_id);
+    $state_label     = is_array($state_raw) ? (string) ($state_raw['label'] ?? $state_raw['value'] ?? '') : (string) $state_raw;
 
     $trim_or_null = function ($value) {
         if ($value === null || is_array($value) || is_object($value)) {
@@ -167,62 +195,44 @@ function mp_providers_format_provider($user) {
     $age_raw    = mp_providers_get_field('age', $user_id);
     $height_raw = mp_providers_get_field('height', $user_id);
 
-    $payload = array(
-        'id'             => $user_id,
-        'slug'           => $slug,
-        'name'           => $full_name,
-        'title'          => $config['default_title'],
-        'location'       => $district_label !== '' ? $district_label : $district_value,
-        'phone'          => $phone,
-        'phoneFormatted' => $phone_formatted,
-        'availability'   => mp_providers_normalize_availability(mp_providers_get_field('availability', $user_id)),
-        'services'       => array(),
-        'priceFrom'      => $price,
-        'image'          => $image_url,
-        'categories'     => $categories,
-        'featured'       => $featured,
-        'rank'           => $rank,
-        'description'    => mp_providers_sanitize_description(mp_providers_get_field('description', $user_id)),
-        'profile'        => array(
-            'age'       => is_numeric($age_raw) ? (int) $age_raw : null,
-            'country'   => $country_label !== '' ? $country_label : null,
-            'residence' => $residence_label !== '' ? $residence_label : null,
-            'state'     => $trim_or_null($state_label),
-            'schedule'  => $schedule,
-            'height'    => mp_providers_normalize_height($height_raw),
-            'measures'  => $trim_or_null(mp_providers_get_field('measures', $user_id)),
-            'hair'      => $trim_or_null(mp_providers_get_field('hair', $user_id)),
-            'breast'    => $trim_or_null(mp_providers_get_field('breast', $user_id)),
-            'back'      => $trim_or_null(mp_providers_get_field('back', $user_id)),
-            'extra'     => $trim_or_null(mp_providers_get_field('extra_attr', $user_id)),
-            'social'    => array(
-                'twitter'   => $url_or_null(mp_providers_get_field('twitter', $user_id)),
-                'instagram' => $url_or_null(mp_providers_get_field('instagram', $user_id)),
-                'facebook'  => $url_or_null(mp_providers_get_field('facebook', $user_id)),
-                'youtube'   => $url_or_null(mp_providers_get_field('youtube', $user_id)),
-            ),
+    $payload['phoneFormatted'] = $phone_formatted;
+    $payload['description']    = mp_providers_sanitize_description(mp_providers_get_field('description', $user_id));
+    $payload['profile']        = array(
+        'age'       => is_numeric($age_raw) ? (int) $age_raw : null,
+        'country'   => $country_label !== '' ? $country_label : null,
+        'residence' => $residence_label !== '' ? $residence_label : null,
+        'state'     => $trim_or_null($state_label),
+        'schedule'  => $schedule,
+        'height'    => mp_providers_normalize_height($height_raw),
+        'measures'  => $trim_or_null(mp_providers_get_field('measures', $user_id)),
+        'hair'      => $trim_or_null(mp_providers_get_field('hair', $user_id)),
+        'breast'    => $trim_or_null(mp_providers_get_field('breast', $user_id)),
+        'back'      => $trim_or_null(mp_providers_get_field('back', $user_id)),
+        'extra'     => $trim_or_null(mp_providers_get_field('extra_attr', $user_id)),
+        'social'    => array(
+            'twitter'   => $url_or_null(mp_providers_get_field('twitter', $user_id)),
+            'instagram' => $url_or_null(mp_providers_get_field('instagram', $user_id)),
+            'facebook'  => $url_or_null(mp_providers_get_field('facebook', $user_id)),
+            'youtube'   => $url_or_null(mp_providers_get_field('youtube', $user_id)),
         ),
     );
-
-    if ($lat !== null && $lng !== null) {
-        $payload['lat'] = $lat;
-        $payload['lng'] = $lng;
-    }
 
     return $payload;
 }
 
 /**
- * Lists all valid providers with optional filters (location, slug).
+ * Lists all valid providers with optional filters (location, slug, view).
  */
 function mp_providers_get_all($filters = array()) {
     $users      = mp_providers_get_provider_users();
     $providers  = array();
     $loc_filter = isset($filters['location']) ? sanitize_title((string) $filters['location']) : '';
     $slug_exact = isset($filters['slug']) ? sanitize_title((string) $filters['slug']) : '';
+    $view       = isset($filters['view']) ? strtolower(trim((string) $filters['view'])) : 'full';
+    $summary    = ($view === 'card' || $view === 'summary');
 
     foreach ($users as $user) {
-        $item = mp_providers_format_provider($user);
+        $item = mp_providers_format_provider($user, $summary);
         if ($item === null) {
             continue;
         }
