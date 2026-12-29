@@ -7,16 +7,22 @@ if (!defined('ABSPATH')) {
 /**
  * Explicitly overrides upload context (used by CLI migration scripts).
  */
-function mp_media_set_upload_context($alias, $context = 'public') {
-    $GLOBALS['mp_media_forced_alias']   = sanitize_title((string) $alias);
-    $GLOBALS['mp_media_forced_context'] = ($context === 'private') ? 'private' : 'public';
+function mp_media_set_upload_context($alias, $context = 'public', $owner_user_id = 0) {
+    $GLOBALS['mp_media_forced_alias']    = sanitize_title((string) $alias);
+    $GLOBALS['mp_media_forced_context']  = ($context === 'private') ? 'private' : 'public';
+    $GLOBALS['mp_media_forced_owner_id'] = absint($owner_user_id);
 }
 
 /**
  * Clears the forced upload context after a programmatic import.
  */
 function mp_media_clear_upload_context() {
-    unset($GLOBALS['mp_media_forced_alias'], $GLOBALS['mp_media_forced_context']);
+    unset(
+        $GLOBALS['mp_media_forced_alias'],
+        $GLOBALS['mp_media_forced_context'],
+        $GLOBALS['mp_media_forced_owner_id'],
+        $GLOBALS['mp_media_upload_owner_id']
+    );
 }
 
 /**
@@ -93,6 +99,77 @@ function mp_media_resolve_upload_alias($product_id = 0, $user_id = 0) {
 }
 
 /**
+ * Resolves the owning provider user ID for newly uploaded attachments.
+ */
+function mp_media_resolve_upload_owner_id($product_id = 0, $user_id = 0) {
+    // 1. Programmatic / CLI override
+    if (!empty($GLOBALS['mp_media_forced_owner_id'])) {
+        return absint($GLOBALS['mp_media_forced_owner_id']);
+    }
+
+    // 2. Administrator editing a user profile
+    if ($user_id > 0) {
+        $target_user = get_user_by('id', absint($user_id));
+        if ($target_user && !empty($target_user->ID)) {
+            return absint($target_user->ID);
+        }
+    }
+
+    // 3. Administrator editing a product assigned to a provider
+    if ($product_id > 0 && get_post_type($product_id) === 'product') {
+        $config         = mp_media_get_config();
+        $provider_terms = wp_get_post_terms($product_id, $config['provider_taxonomy']);
+        if (!is_wp_error($provider_terms) && !empty($provider_terms) && !empty($provider_terms[0]->term_id)) {
+            $term    = $provider_terms[0];
+            $term_id = (int) $term->term_id;
+
+            $admin_id = get_term_meta($term_id, '_wcpv_admin_id', true);
+            if (is_numeric($admin_id) && (int) $admin_id > 0) {
+                return absint($admin_id);
+            }
+
+            $vendor_data = get_term_meta($term_id, 'vendor_data', true);
+            if (is_array($vendor_data) && !empty($vendor_data['admins'][0]) && is_numeric($vendor_data['admins'][0])) {
+                return absint($vendor_data['admins'][0]);
+            }
+
+            if (!empty($term->slug)) {
+                $slug_user = get_user_by('slug', $term->slug);
+                if ($slug_user && !empty($slug_user->ID)) {
+                    return absint($slug_user->ID);
+                }
+            }
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * Assigns post_author to the resolved provider on newly created attachments
+ * when uploaded by an administrator or via CLI.
+ */
+function mp_media_assign_attachment_author($data, $postarr) {
+    if (!empty($postarr['ID'])) {
+        return $data;
+    }
+
+    $owner_id = !empty($GLOBALS['mp_media_upload_owner_id']) ? absint($GLOBALS['mp_media_upload_owner_id']) : 0;
+    if ($owner_id < 1) {
+        return $data;
+    }
+
+    if (PHP_SAPI !== 'cli' && !current_user_can('manage_options')) {
+        return $data;
+    }
+
+    $data['post_author'] = $owner_id;
+
+    return $data;
+}
+add_filter('wp_insert_attachment_data', 'mp_media_assign_attachment_author', 10, 2);
+
+/**
  * Returns the next sequential media number for a given alias (1, 2, 3, ...).
  * Stored in a non-autoloaded option to keep SEO filenames unique and ordered.
  */
@@ -138,6 +215,7 @@ function mp_media_prefilter_upload($file) {
     $GLOBALS['mp_media_context']           = $context;
     $GLOBALS['mp_media_alias']             = $alias;
     $GLOBALS['mp_media_upload_product_id'] = $product_id;
+    $GLOBALS['mp_media_upload_owner_id']   = mp_media_resolve_upload_owner_id($product_id, $user_id);
 
     $pathinfo = pathinfo(isset($file['name']) ? (string) $file['name'] : '');
     $ext      = isset($pathinfo['extension']) ? strtolower((string) $pathinfo['extension']) : '';

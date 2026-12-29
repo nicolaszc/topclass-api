@@ -381,6 +381,7 @@ git push -u origin dev
 ## 9. AWS Lambda — Watermark Público + MediaConvert + Pillow
 
 - **Env vars obligatorias en `topclass-public-watermark`:** `MEDIACONVERT_ENDPOINT`, `MEDIACONVERT_ROLE_ARN`.
+- **Env var opcional (recomendada):** `CLOUDFRONT_DISTRIBUTION_ID` (ID de la distribución de `cdn.topclassclub.com`) + inline policy IAM `cloudfront:CreateInvalidation` sobre `arn:aws:cloudfront::937911240887:distribution/<ID>`, para purgar automáticamente cada imagen sellada y evitar que CloudFront cachee copias viejas sin watermark.
 - **Timeout / Memoria:** `60 s` / `512 MB`.
 - **IAM:** mismo rol que `topclass-video-processor` (o inline policy `iam:PassRole` para `MediaConvert_Default_Role`).
 - **Triggers S3 (`s3:ObjectCreated:*`, sin `/` inicial):**
@@ -414,13 +415,16 @@ sudo mysql -e "SELECT option_name FROM db_topclass_dev.tcc_options WHERE option_
 
 ---
 
-## 11. Script CLI de migración de providers (`trans` → `api-dev`)
+## 11. Script CLI definitivo de migración de providers (`trans` → `api-dev`)
 
-Se pega completo en el SSH del VPS: crea `/tmp/migrate_providers.php`, lo corre con `sudo -u www-data php` (evitando timeouts web) y lo elimina al terminar. El último número (`3`) define cuántos providers migrar.
+Se pega completo en el SSH del VPS: crea `/tmp/migrate_providers.php`, lo corre con `sudo -u www-data php` (evitando timeouts web) y permite elegir cuántos providers migrar en el argumento final (`3` para prueba, `50` para todos los 27). Incluye:
 
-> **Mejoras pendientes para la corrida de los 27 providers:**
-> 1. Crear y vincular el término en `wcpv_product_vendors` (`vendor_data` con `admins`) + `_wcpv_active_vendor` en `usermeta`.
-> 2. Priorizar `user_login` (o mapear explícitamente slugs renombrados) para evitar que quede un `user_nicename` antiguo (ej. `angeles-cid` vs `modelo-testing`).
+- Slug limpio derivado de `user_login` (escrito también en `user_nicename`) y correo `{slug.con.puntos}@topclassclub.com`.
+- Vínculo completo con **WooCommerce Product Vendors**: término en `wcpv_product_vendors`, `vendor_data`, `_wcpv_admin_id`, `_wcpv_active_vendor`, `_wcpv_vendor_approval = 'yes'` y capacidad `publish_products`.
+- Medios asignados como `post_author` de cada modelo (`mp_media_set_upload_context($slug, 'public', $dest_id)` + `['post_author' => $dest_id]` en `media_handle_sideload`) para que tanto la modelo como el admin los vean en su librería de Medios.
+- Galería completa (sin recorte de 6 ítems).
+
+> **Seguridad:** reemplaza `'TU_PASSWORD_DEV'` antes de ejecutar en el VPS; no guardes contraseñas reales en el repo.
 
 ```bash
 cat <<'EOF' > /tmp/migrate_providers.php
@@ -429,7 +433,8 @@ if (PHP_SAPI !== 'cli') {
     exit("CLI only.\n");
 }
 
-$limit = isset($argv[1]) && is_numeric($argv[1]) ? max(1, (int) $argv[1]) : 3;
+$limit        = isset($argv[1]) && is_numeric($argv[1]) ? max(1, (int) $argv[1]) : 3;
+$default_pass = 'TU_PASSWORD_DEV';
 
 $_SERVER['HTTP_HOST']   = 'api-dev.topclassclub.com';
 $_SERVER['SERVER_NAME'] = 'api-dev.topclassclub.com';
@@ -442,7 +447,6 @@ require_once ABSPATH . 'wp-admin/includes/image.php';
 
 wp_set_current_user(1);
 
-// 1. Leer credenciales DB de trans (solo en memoria)
 $trans_cfg = file_get_contents('/var/www/trans.topclassclub.com/html/wp-config.php');
 $extract = function ($const) use ($trans_cfg) {
     if (preg_match("/define\s*\(\s*['\"]" . preg_quote($const, '/') . "['\"]\s*,\s*['\"]([^'\"]*)['\"]\s*\)/", $trans_cfg, $m)) {
@@ -458,7 +462,6 @@ if ($src_db->connect_error) {
 }
 $src_db->set_charset('utf8mb4');
 
-// 2. Traer $limit proveedores completos con avatar, precio, comuna y galería
 $sql = "
     SELECT u.ID, u.user_login, u.user_nicename, u.user_email, u.display_name
     FROM tct_users u
@@ -484,11 +487,10 @@ function load_src_usermeta($db, $user_id) {
     return $out;
 }
 
-function import_attachment_from_trans($db, $att_id, $slug) {
-    $att_id = (int) $att_id;
-    if ($att_id <= 0) {
-        return 0;
-    }
+function import_attachment_from_trans($db, $att_id, $slug, $owner_user_id = 0) {
+    $att_id        = (int) $att_id;
+    $owner_user_id = (int) $owner_user_id;
+    if ($att_id <= 0) return 0;
 
     $rel = '';
     $q = $db->query("SELECT meta_value FROM tct_postmeta WHERE post_id = {$att_id} AND meta_key = '_wp_attached_file' LIMIT 1");
@@ -518,10 +520,8 @@ function import_attachment_from_trans($db, $att_id, $slug) {
                 $url = (string) $r['guid'];
             }
         }
-        if ($url === '') {
-            return 0;
-        }
-        $filename = basename(parse_url($url, PHP_URL_PATH) ?: ('media_' . $att_id . '.jpg'));
+        if ($url === '') return 0;
+        $filename   = basename(parse_url($url, PHP_URL_PATH) ?: ('media_' . $att_id . '.jpg'));
         $downloaded = download_url($url, 30);
         if (is_wp_error($downloaded)) {
             echo "   [WARN] No se pudo descargar {$url}: {$downloaded->get_error_message()}\n";
@@ -531,14 +531,11 @@ function import_attachment_from_trans($db, $att_id, $slug) {
     }
 
     if (function_exists('mp_media_set_upload_context')) {
-        mp_media_set_upload_context($slug, 'public');
+        mp_media_set_upload_context($slug, 'public', $owner_user_id);
     }
 
-    $file_array = [
-        'name'     => $filename,
-        'tmp_name' => $tmp_file,
-    ];
-    $new_id = media_handle_sideload($file_array, 0);
+    $post_data = $owner_user_id > 0 ? ['post_author' => $owner_user_id] : [];
+    $new_id    = media_handle_sideload(['name' => $filename, 'tmp_name' => $tmp_file], 0, null, $post_data);
 
     if (function_exists('mp_media_clear_upload_context')) {
         mp_media_clear_upload_context();
@@ -553,7 +550,6 @@ function import_attachment_from_trans($db, $att_id, $slug) {
     return (int) $new_id;
 }
 
-// Mapa exacto vendor_* -> ACF field_key de provider-profile.json
 $scalar_map = [
     'vendor_age'           => 'field_67ee236cb37b9',
     'vendor_country'       => 'field_67ee2394b37bc',
@@ -582,27 +578,35 @@ $scalar_map = [
 ];
 
 while ($u = $res->fetch_assoc()) {
-    $src_id = (int) $u['ID'];
-    $meta   = load_src_usermeta($src_db, $src_id);
-    $slug   = sanitize_title($u['user_nicename'] ?: $u['user_login']);
-    $fname  = $meta['first_name'] ?? '';
-    $lname  = $meta['last_name'] ?? '';
+    $src_id       = (int) $u['ID'];
+    $meta         = load_src_usermeta($src_db, $src_id);
+    $slug         = sanitize_title($u['user_login']);
+    $email        = str_replace('-', '.', $slug) . '@topclassclub.com';
+    $fname        = $meta['first_name'] ?? '';
+    $lname        = $meta['last_name'] ?? '';
+    $display_name = trim($fname . ' ' . $lname) ?: ($u['display_name'] ?: $u['user_login']);
 
-    echo "\n=== Migrando: {$u['user_login']} (slug: {$slug}) ===\n";
+    echo "\n=== Migrando: {$display_name} (slug={$slug}, email={$email}) ===\n";
 
     $existing = get_user_by('login', $u['user_login']);
     if ($existing) {
         $dest_id = (int) $existing->ID;
-        echo " -> Usuario ya existe en api-dev (ID {$dest_id}), actualizando campos...\n";
+        wp_update_user([
+            'ID'            => $dest_id,
+            'user_nicename' => $slug,
+            'user_email'    => $email,
+            'display_name'  => $display_name,
+        ]);
+        echo " -> Usuario ya existente (ID {$dest_id})\n";
     } else {
         $dest_id = wp_insert_user([
             'user_login'    => $u['user_login'],
             'user_nicename' => $slug,
-            'user_email'    => $u['user_email'],
-            'display_name'  => $u['display_name'] ?: trim($fname . ' ' . $lname),
+            'user_email'    => $email,
+            'display_name'  => $display_name,
             'first_name'    => $fname,
             'last_name'     => $lname,
-            'user_pass'     => wp_generate_password(24, true),
+            'user_pass'     => $default_pass,
             'role'          => 'wc_product_vendors_admin_vendor',
         ]);
         if (is_wp_error($dest_id)) {
@@ -612,14 +616,50 @@ while ($u = $res->fetch_assoc()) {
         echo " -> Usuario creado (ID {$dest_id})\n";
     }
 
+    // Permisos y vínculo completo con WooCommerce Product Vendors
+    $wp_user = new WP_User($dest_id);
+    $wp_user->add_cap('publish_products');
+    update_user_meta($dest_id, '_wcpv_vendor_approval', 'yes');
+
+    if (taxonomy_exists('wcpv_product_vendors')) {
+        $term = get_term_by('slug', $slug, 'wcpv_product_vendors');
+        if ($term && !is_wp_error($term)) {
+            $vendor_term_id = (int) $term->term_id;
+        } else {
+            $inserted       = wp_insert_term($display_name, 'wcpv_product_vendors', ['slug' => $slug]);
+            $vendor_term_id = !is_wp_error($inserted) ? (int) $inserted['term_id'] : 0;
+        }
+
+        if ($vendor_term_id > 0) {
+            update_term_meta($vendor_term_id, 'vendor_data', [
+                'description'          => '',
+                'notes'                => '',
+                'logo'                 => '',
+                'profile'              => '',
+                'email'                => $email,
+                'admins'               => [$dest_id],
+                'commission_type'      => 'percentage',
+                'commission'           => '',
+                'pass_shipping'        => 'yes',
+                'taxes'                => 'pass-tax',
+                'paypal'               => '',
+                'timezone'             => 'America/Santiago',
+                'enable_bookings'      => 'no',
+                'per_product_shipping' => 'no',
+                'instant_payout'       => 'no',
+            ]);
+            delete_term_meta($vendor_term_id, '_wcpv_admin_id');
+            add_term_meta($vendor_term_id, '_wcpv_admin_id', $dest_id);
+            update_user_meta($dest_id, '_wcpv_active_vendor', $vendor_term_id);
+            echo " -> Vendor Woo vinculado (term_id={$vendor_term_id})\n";
+        }
+    }
+
     $user_key = 'user_' . $dest_id;
 
     foreach ($scalar_map as $old_key => $acf_field_key) {
-        if (!isset($meta[$old_key]) || $meta[$old_key] === '') {
-            continue;
-        }
-        $val = maybe_unserialize($meta[$old_key]);
-        update_field($acf_field_key, $val, $user_key);
+        if (!isset($meta[$old_key]) || $meta[$old_key] === '') continue;
+        update_field($acf_field_key, maybe_unserialize($meta[$old_key]), $user_key);
     }
 
     if (get_user_meta($dest_id, 'provider_image', true)) {
@@ -627,23 +667,23 @@ while ($u = $res->fetch_assoc()) {
         continue;
     }
 
-    $new_avatar = import_attachment_from_trans($src_db, $meta['vendor_image'] ?? 0, $slug);
+    $new_avatar = import_attachment_from_trans($src_db, $meta['vendor_image'] ?? 0, $slug, $dest_id);
     if ($new_avatar) {
         update_field('field_688bac6914e0e', $new_avatar, $user_key);
-        echo " -> Avatar importado (attachment ID {$new_avatar})\n";
+        echo " -> [AVATAR] ID {$new_avatar} (author={$dest_id}) => " . wp_get_attachment_image_url($new_avatar, 'card-thumb') . "\n";
     }
 
-    $gal_count = min(6, (int) ($meta['vendor_gallery'] ?? 0));
-    $rows = [];
+    $gal_count = max(0, (int) ($meta['vendor_gallery'] ?? 0));
+    $rows      = [];
     for ($i = 0; $i < $gal_count; $i++) {
-        $type = strtolower(trim((string) ($meta["vendor_gallery_{$i}_type"] ?? 'image')));
+        $type    = strtolower(trim((string) ($meta["vendor_gallery_{$i}_type"] ?? 'image')));
         $img_src = $meta["vendor_gallery_{$i}_image"] ?? 0;
         $vid_src = $meta["vendor_gallery_{$i}_video"] ?? '';
 
-        $new_img = $img_src ? import_attachment_from_trans($src_db, $img_src, $slug) : 0;
+        $new_img = $img_src ? import_attachment_from_trans($src_db, $img_src, $slug, $dest_id) : 0;
         $new_vid = '';
         if ($type === 'video' && is_numeric($vid_src) && (int) $vid_src > 0) {
-            $new_vid = import_attachment_from_trans($src_db, (int) $vid_src, $slug);
+            $new_vid = import_attachment_from_trans($src_db, (int) $vid_src, $slug, $dest_id);
         } elseif ($type === 'video' && is_string($vid_src)) {
             $new_vid = $vid_src;
         }
@@ -654,7 +694,7 @@ while ($u = $res->fetch_assoc()) {
                 'field_688e469ef3058' => $new_img ?: '',
                 'field_688e469ef3059' => $new_vid ?: '',
             ];
-            echo " -> Galería #{$i} ({$type}) importada (img={$new_img})\n";
+            echo " -> [GALERÍA #{$i}] ({$type}) img={$new_img} (author={$dest_id})\n";
         }
     }
 
@@ -663,8 +703,8 @@ while ($u = $res->fetch_assoc()) {
     }
 }
 
-echo "\n=== MIGRACIÓN DE PRUEBA COMPLETADA ===\n";
+echo "\n=== MIGRACIÓN COMPLETADA ===\n";
 EOF
 
-sudo -u www-data php /tmp/migrate_providers.php 3 && rm -f /tmp/migrate_providers.php
+sudo -u www-data php /tmp/migrate_providers.php 3
 ```
