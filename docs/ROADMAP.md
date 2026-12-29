@@ -27,6 +27,7 @@
 - [x] Initial CLI migration test (`3` providers) & live JSON verification of `/providers` and `/providers-media`.
 - [x] Full CLI migration (`27` providers from `trans` → `api-dev`) with WCPV terms (`_wcpv_admin_id`, `_wcpv_active_vendor`, `_wcpv_vendor_approval`, `publish_products`), `user_login` slug cleanup, `post_author`, and `_wcpv_vendor` on attachments (visible in both Admin and provider Media Library).
 - [ ] Review minor gallery vs. private-content video edge cases in `modelo-testing` when enabling private content tests.
+- [ ] Update WP Admin Products view tabs (`views_edit-product`): rename default `All` to `Contenido` showing content-only count (0 when no content exists), while `Published` shows combined content + active managed services count.
 - [ ] *(After live endpoints are validated)* Analyze live REST vs. static JSON per endpoint (freshness for uploads/sales vs. performance), wire `exporter.php` + cron JSON snapshots as emergency failover backups, and add per-endpoint source env vars in Vercel.
 - [ ] Build `comments` endpoint (decide: standalone `tc-comments` plugin vs module) — on-the-fly, paginated, SWR HTTP cache.
 
