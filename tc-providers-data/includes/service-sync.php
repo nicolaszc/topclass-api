@@ -379,8 +379,39 @@ function mp_providers_sync_managed_service_product($post_id) {
 add_action('acf/save_post', 'mp_providers_sync_managed_service_product', 20);
 
 /**
- * Hides profile-managed service products from the WP Admin Products list table
- * (both for providers and admins) so they are managed exclusively from the profile.
+ * Returns true when an administrator is viewing the dedicated Managed Services tab.
+ */
+function mp_providers_is_managed_services_view() {
+    return current_user_can('manage_options')
+        && (!empty($_GET['mp_managed_services']) || !empty($_GET['show_managed_services']));
+}
+
+/**
+ * Counts profile-managed service products across publish/draft/private/pending statuses.
+ */
+function mp_providers_count_managed_service_products() {
+    global $wpdb;
+    if (!$wpdb) {
+        return 0;
+    }
+
+    $sql = "
+        SELECT COUNT(DISTINCT p.ID)
+        FROM {$wpdb->posts} p
+        INNER JOIN {$wpdb->postmeta} pm ON pm.post_id = p.ID
+        WHERE p.post_type = 'product'
+          AND p.post_status IN ('publish', 'draft', 'private', 'pending')
+          AND pm.meta_key = '_mp_managed_service_product'
+          AND pm.meta_value = '1'
+    ";
+
+    return (int) $wpdb->get_var($sql);
+}
+
+/**
+ * Separates profile-managed service products from the standard WP Admin Products list:
+ * - Default view (admin & providers): hides managed service products.
+ * - Admin Managed Services view (?mp_managed_services=1): shows ONLY managed service products.
  */
 function mp_providers_hide_managed_service_products($query) {
     if (!is_admin() || !$query->is_main_query()) {
@@ -392,13 +423,23 @@ function mp_providers_hide_managed_service_products($query) {
         return;
     }
 
-    if (current_user_can('manage_options') && !empty($_GET['show_managed_services'])) {
-        return;
-    }
-
     $meta_query = $query->get('meta_query');
     if (!is_array($meta_query)) {
         $meta_query = array();
+    }
+
+    if (mp_providers_is_managed_services_view()) {
+        $meta_query[] = array(
+            'key'     => '_mp_managed_service_product',
+            'value'   => '1',
+            'compare' => '=',
+        );
+        $query->set('meta_query', $meta_query);
+
+        if (empty($_GET['post_status'])) {
+            $query->set('post_status', array('publish', 'draft', 'private'));
+        }
+        return;
     }
 
     $meta_query[] = array(
@@ -409,3 +450,34 @@ function mp_providers_hide_managed_service_products($query) {
     $query->set('meta_query', $meta_query);
 }
 add_action('pre_get_posts', 'mp_providers_hide_managed_service_products');
+
+/**
+ * Adds a 1-click "Servicios gestionados (N)" view tab on the Products list
+ * visible ONLY to administrators.
+ */
+function mp_providers_add_managed_services_admin_view($views) {
+    if (!current_user_can('manage_options')) {
+        return $views;
+    }
+
+    $is_active = mp_providers_is_managed_services_view();
+    if ($is_active && is_array($views)) {
+        foreach ($views as $k => $html) {
+            $views[$k] = str_replace(array(' class="current"', 'class="current" ', 'aria-current="page"'), '', (string) $html);
+        }
+    }
+
+    $count = mp_providers_count_managed_service_products();
+    $url   = admin_url('edit.php?post_type=product&mp_managed_services=1');
+    $class = $is_active ? ' class="current" aria-current="page"' : '';
+
+    $views['mp_managed_services'] = sprintf(
+        '<a href="%s"%s>Servicios gestionados <span class="count">(%d)</span></a>',
+        esc_url($url),
+        $class,
+        $count
+    );
+
+    return $views;
+}
+add_filter('views_edit-product', 'mp_providers_add_managed_services_admin_view');
