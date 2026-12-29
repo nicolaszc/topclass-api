@@ -136,6 +136,10 @@ function mp_providers_format_provider($user, $summary = false) {
         $phone = (string) preg_replace('/\D+/', '', $raw_phone);
     }
 
+    $has_offer = function_exists('mp_providers_has_any_offer')
+        ? mp_providers_has_any_offer($user_id, $price, $sale_price, $online_payment)
+        : ($sale_price !== null);
+
     $payload = array(
         'id'            => $user_id,
         'slug'          => $slug,
@@ -147,6 +151,7 @@ function mp_providers_format_provider($user, $summary = false) {
         'services'      => array(),
         'priceFrom'     => $price,
         'salePrice'     => $sale_price,
+        'hasOffer'      => $has_offer,
         'onlinePayment' => $online_payment,
         'image'         => $image_url,
         'categories'    => $categories,

@@ -121,6 +121,28 @@ function mp_providers_build_service_options($user_id, $base_price, $online_payme
 }
 
 /**
+ * Returns true if the provider has an active sale price on the base rate
+ * or on any active additional service variation (when online payment is enabled).
+ */
+function mp_providers_has_any_offer($user_id, $base_price, $base_sale_price, $online_payment) {
+    if ($base_sale_price !== null && (int) $base_sale_price > 0 && (int) $base_sale_price < (int) $base_price) {
+        return true;
+    }
+
+    if (!$online_payment) {
+        return false;
+    }
+
+    foreach (mp_providers_read_service_rates_raw($user_id) as $row) {
+        if (!empty($row['active']) && !empty($row['sale_price']) && (int) $row['sale_price'] < (int) $row['price']) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
  * Finds an existing managed WooCommerce service product for a provider.
  */
 function mp_providers_find_managed_service_product($user_id) {
@@ -211,11 +233,19 @@ function mp_providers_sync_managed_service_product($post_id) {
             $product = new WC_Product_Variable();
         }
 
+        $avatar_raw = mp_providers_get_field('image', $user_id, false);
+        $avatar_id  = (is_numeric(is_string($avatar_raw) ? trim($avatar_raw) : $avatar_raw))
+            ? absint(trim((string) $avatar_raw))
+            : 0;
+
         $product->set_name('Servicio – ' . $display_name);
         $product->set_status('publish');
         $product->set_catalog_visibility('hidden');
         $product->set_virtual(true);
         $product->set_sold_individually(true);
+        if ($avatar_id > 0) {
+            $product->set_image_id($avatar_id);
+        }
 
         $option_labels = array_values(array_map(function ($row) {
             return $row['label'];
@@ -314,6 +344,9 @@ function mp_providers_sync_managed_service_product($post_id) {
                 $variation->set_price((string) $rate['price']);
             }
             $variation->set_virtual(true);
+            if ($avatar_id > 0) {
+                $variation->set_image_id($avatar_id);
+            }
             $variation->set_status($rate['active'] ? 'publish' : 'private');
             $variation->set_menu_order($menu_order);
 

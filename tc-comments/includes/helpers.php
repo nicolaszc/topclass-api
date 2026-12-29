@@ -62,6 +62,64 @@ function mp_comments_get_depth($comment_id) {
 }
 
 /**
+ * Resolves a user's configured avatar URL (profile photo or custom avatar meta).
+ * Returns null when not configured (avoiding slow third-party Gravatar lookups).
+ */
+function mp_comments_resolve_user_avatar($user_id, $is_provider = false) {
+    $user_id = absint($user_id);
+    if ($user_id < 1) {
+        return null;
+    }
+
+    $keys = $is_provider
+        ? array('provider_image', 'vendor_image', 'custom_avatar', 'avatar_personalizado')
+        : array('custom_avatar', 'avatar_personalizado', 'provider_image');
+
+    foreach ($keys as $key) {
+        $raw = get_user_meta($user_id, $key, true);
+        if (empty($raw)) {
+            continue;
+        }
+
+        if (is_array($raw)) {
+            if (!empty($raw['ID']) && is_numeric($raw['ID'])) {
+                $raw = (int) $raw['ID'];
+            } elseif (!empty($raw['url']) && is_string($raw['url'])) {
+                return esc_url_raw($raw['url']);
+            } else {
+                continue;
+            }
+        }
+
+        $trimmed = is_string($raw) ? trim($raw) : $raw;
+        if (is_numeric($trimmed)) {
+            $attachment_id = (int) $trimmed;
+            if ($attachment_id < 1) {
+                continue;
+            }
+            if (function_exists('mp_providers_extract_image_url')) {
+                $url = mp_providers_extract_image_url($attachment_id, 'card-thumb');
+                if ($url) {
+                    return $url;
+                }
+            } else {
+                $url = wp_get_attachment_image_url($attachment_id, 'card-thumb');
+                if (!$url) {
+                    $url = wp_get_attachment_image_url($attachment_id, 'full');
+                }
+                if ($url) {
+                    return esc_url_raw($url);
+                }
+            }
+        } elseif (is_string($trimmed) && $trimmed !== '') {
+            return esc_url_raw($trimmed);
+        }
+    }
+
+    return null;
+}
+
+/**
  * Formats a single comment into a safe public payload (never exposes email or IP).
  */
 function mp_comments_format_item($comment, $provider_id, $depth = 0) {
@@ -69,18 +127,21 @@ function mp_comments_format_item($comment, $provider_id, $depth = 0) {
         ? $comment->comment_date_gmt
         : (isset($comment->comment_date) ? $comment->comment_date : '');
 
-    $timestamp  = $raw_date !== '' ? strtotime($raw_date . ' UTC') : false;
-    $created_at = $timestamp !== false ? gmdate('c', $timestamp) : gmdate('c');
+    $timestamp   = $raw_date !== '' ? strtotime($raw_date . ' UTC') : false;
+    $created_at  = $timestamp !== false ? gmdate('c', $timestamp) : gmdate('c');
+    $is_provider = ((int) $comment->user_id > 0 && (int) $comment->user_id === (int) $provider_id);
+    $avatar_uid  = $is_provider ? (int) $provider_id : (int) $comment->user_id;
 
     return array(
-        'id'         => (int) $comment->comment_ID,
-        'parentId'   => (int) $comment->comment_parent,
-        'depth'      => (int) $depth,
-        'authorName' => (string) $comment->comment_author,
-        'isProvider' => ((int) $comment->user_id > 0 && (int) $comment->user_id === (int) $provider_id),
-        'content'    => (string) $comment->comment_content,
-        'createdAt'  => $created_at,
-        'replies'    => array(),
+        'id'           => (int) $comment->comment_ID,
+        'parentId'     => (int) $comment->comment_parent,
+        'depth'        => (int) $depth,
+        'authorName'   => (string) $comment->comment_author,
+        'authorAvatar' => mp_comments_resolve_user_avatar($avatar_uid, $is_provider),
+        'isProvider'   => $is_provider,
+        'content'      => (string) $comment->comment_content,
+        'createdAt'    => $created_at,
+        'replies'      => array(),
     );
 }
 
