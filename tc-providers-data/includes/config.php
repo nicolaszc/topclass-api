@@ -36,6 +36,7 @@ function mp_providers_get_config() {
             'district'      => 'provider_district',
             'price'         => 'provider_price',
             'online_payment'=> 'provider_online_payment',
+            'service_rates' => 'provider_service_rates',
             'phone'         => 'provider_phone',
             'availability'  => 'provider_availability',
             'shows_map'     => 'provider_shows_map',

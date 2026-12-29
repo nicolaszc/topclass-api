@@ -292,6 +292,9 @@ function mp_providers_get_user_products($slug) {
     while ($query->have_posts()) {
         $query->the_post();
         $product_id = get_the_ID();
+        if (get_post_meta($product_id, '_mp_managed_service_product', true) === '1') {
+            continue;
+        }
         $title      = html_entity_decode(get_the_title($product_id), ENT_QUOTES, 'UTF-8');
         $price_raw  = get_post_meta($product_id, '_price', true);
         $price      = is_numeric($price_raw) ? (int) round((float) $price_raw) : 0;

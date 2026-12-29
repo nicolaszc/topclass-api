@@ -201,8 +201,15 @@ function mp_providers_format_provider($user, $summary = false) {
     $age_raw    = mp_providers_get_field('age', $user_id);
     $height_raw = mp_providers_get_field('height', $user_id);
 
+    $service_options = function_exists('mp_providers_build_service_options')
+        ? mp_providers_build_service_options($user_id, $price, $online_payment)
+        : array();
+
     $payload['phoneFormatted']   = $phone_formatted;
-    $payload['serviceProductId'] = !empty($products_data['service']['productId']) ? (int) $products_data['service']['productId'] : null;
+    $payload['serviceProductId'] = !empty($service_options[0]['productId'])
+        ? (int) $service_options[0]['productId']
+        : (!empty($products_data['service']['productId']) ? (int) $products_data['service']['productId'] : null);
+    $payload['serviceOptions']   = $service_options;
     $payload['description']      = mp_providers_sanitize_description(mp_providers_get_field('description', $user_id));
     $payload['profile']        = array(
         'age'       => is_numeric($age_raw) ? (int) $age_raw : null,

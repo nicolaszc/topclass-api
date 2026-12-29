@@ -393,6 +393,106 @@
                 "ui_off_text": "No"
             },
             {
+                "key": "field_69520a1b7c002",
+                "label": "Tarifas adicionales de servicio",
+                "name": "provider_service_rates",
+                "aria-label": "",
+                "type": "repeater",
+                "instructions": "Por defecto ya se incluye '1 hora' con tu Precio base. Agrega aquí otras duraciones (ej. '30 min', '2 horas'). Puedes desactivar o eliminar cada tarifa.",
+                "required": 0,
+                "conditional_logic": [
+                    [
+                        {
+                            "field": "field_69520a1b7c001",
+                            "operator": "==",
+                            "value": "1"
+                        }
+                    ]
+                ],
+                "wrapper": {
+                    "width": "",
+                    "class": "mobile-acf-100",
+                    "id": ""
+                },
+                "layout": "table",
+                "pagination": 0,
+                "min": 0,
+                "max": 0,
+                "collapsed": "",
+                "button_label": "Agregar tarifa",
+                "rows_per_page": 20,
+                "sub_fields": [
+                    {
+                        "key": "field_69520a1b7c003",
+                        "label": "Duración / Servicio",
+                        "name": "label",
+                        "aria-label": "",
+                        "type": "text",
+                        "instructions": "",
+                        "required": 1,
+                        "conditional_logic": 0,
+                        "wrapper": {
+                            "width": "45",
+                            "class": "",
+                            "id": ""
+                        },
+                        "default_value": "",
+                        "maxlength": 40,
+                        "allow_in_bindings": 0,
+                        "placeholder": "Ej: 30 min",
+                        "prepend": "",
+                        "append": "",
+                        "parent_repeater": "field_69520a1b7c002"
+                    },
+                    {
+                        "key": "field_69520a1b7c004",
+                        "label": "Precio CLP",
+                        "name": "price",
+                        "aria-label": "",
+                        "type": "number",
+                        "instructions": "",
+                        "required": 1,
+                        "conditional_logic": 0,
+                        "wrapper": {
+                            "width": "35",
+                            "class": "",
+                            "id": ""
+                        },
+                        "default_value": "",
+                        "min": 1000,
+                        "max": "",
+                        "allow_in_bindings": 0,
+                        "placeholder": "60000",
+                        "step": 1000,
+                        "prepend": "$",
+                        "append": "",
+                        "parent_repeater": "field_69520a1b7c002"
+                    },
+                    {
+                        "key": "field_69520a1b7c005",
+                        "label": "Activa",
+                        "name": "active",
+                        "aria-label": "",
+                        "type": "true_false",
+                        "instructions": "",
+                        "required": 0,
+                        "conditional_logic": 0,
+                        "wrapper": {
+                            "width": "20",
+                            "class": "",
+                            "id": ""
+                        },
+                        "message": "",
+                        "default_value": 1,
+                        "allow_in_bindings": 0,
+                        "ui": 1,
+                        "ui_on_text": "Sí",
+                        "ui_off_text": "No",
+                        "parent_repeater": "field_69520a1b7c002"
+                    }
+                ]
+            },
+            {
                 "key": "field_67e8a5e9b8bd3",
                 "label": "Teléfono",
                 "name": "provider_phone",
