@@ -1,0 +1,612 @@
+<?php
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+add_action('admin_menu', 'mp_site_config_register_admin_page');
+add_action('admin_enqueue_scripts', 'mp_site_config_enqueue_admin_assets');
+
+/**
+ * Registers the native Site Configuration admin screen.
+ */
+function mp_site_config_register_admin_page() {
+    add_menu_page(
+        'Configuración del Sitio',
+        'Config. del Sitio',
+        'manage_options',
+        'mp-site-config',
+        'mp_site_config_render_admin_page',
+        'dashicons-admin-appearance',
+        59
+    );
+}
+
+/**
+ * Enqueues media uploader only on our configuration page.
+ */
+function mp_site_config_enqueue_admin_assets($hook) {
+    if ($hook !== 'toplevel_page_mp-site-config') {
+        return;
+    }
+    wp_enqueue_media();
+}
+
+/**
+ * Extracts a #rrggbb hex color from #hex or rgb/rgba(...) for <input type="color"> display.
+ */
+function mp_site_extract_preview_hex($value) {
+    $value = trim((string) $value);
+    if (preg_match('/^#[0-9a-fA-F]{6}$/', $value)) {
+        return strtolower($value);
+    }
+    if (preg_match('/^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/', $value, $m)) {
+        return strtolower('#' . $m[1] . $m[1] . $m[2] . $m[2] . $m[3] . $m[3]);
+    }
+    if (preg_match('/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/', $value, $m)) {
+        return sprintf(
+            '#%02x%02x%02x',
+            min(255, max(0, (int) $m[1])),
+            min(255, max(0, (int) $m[2])),
+            min(255, max(0, (int) $m[3]))
+        );
+    }
+    return '#888888';
+}
+
+/**
+ * Renders the 5-tab native admin page for Site Config.
+ */
+function mp_site_config_render_admin_page() {
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+
+    $notice = null;
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (isset($_POST['mp_site_config_reset']) && check_admin_referer('mp_site_config_reset_action', 'mp_site_config_reset_nonce')) {
+            delete_option(MP_SITE_THEME_OPTION_KEY);
+            $notice = array(
+                'type'    => 'success',
+                'message' => 'Configuración restaurada a los valores por defecto.',
+            );
+        } elseif (isset($_POST['mp_site_config_save']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            $raw       = isset($_POST['mp_cfg']) && is_array($_POST['mp_cfg']) ? $_POST['mp_cfg'] : array();
+            $sanitized = mp_site_sanitize_options($raw);
+            update_option(MP_SITE_THEME_OPTION_KEY, $sanitized, false);
+            $notice = array(
+                'type'    => 'success',
+                'message' => 'Configuración guardada. El frontend la actualizará automáticamente (caché máx. 5 min).',
+            );
+        }
+    }
+
+    $base_config    = mp_site_get_config();
+    $options        = mp_site_get_saved_options();
+    $palette_schema = mp_site_get_palette_schema();
+    $fonts          = mp_site_get_available_fonts();
+    $animations     = mp_site_get_available_animations();
+    $blend_modes    = mp_site_get_blend_modes();
+    $iso_preview    = !empty($options['branding']['iso']) ? $options['branding']['iso'] : '';
+    $endpoint_url   = rest_url($base_config['api_namespace'] . '/site-config');
+    ?>
+    <div class="wrap mp-cfg-wrap">
+        <h1>Configuración del Sitio</h1>
+        <p class="description">
+            Control central de branding, colores Light/Dark, tipografías self-hosted y animaciones de fondo para el frontend.
+            Endpoint activo: <code><a href="<?php echo esc_url($endpoint_url); ?>" target="_blank" rel="noopener"><?php echo esc_html($endpoint_url); ?></a></code>
+        </p>
+
+        <?php if ($notice !== null) : ?>
+            <div class="notice notice-<?php echo esc_attr($notice['type']); ?> is-dismissible">
+                <p><?php echo esc_html($notice['message']); ?></p>
+            </div>
+        <?php endif; ?>
+
+        <style>
+            .mp-cfg-wrap { max-width: 1120px; }
+            .mp-cfg-tabs { display: flex; gap: 6px; margin: 18px 0 0; border-bottom: 1px solid #c3c4c7; flex-wrap: wrap; }
+            .mp-cfg-tab-btn {
+                padding: 10px 16px;
+                border: 1px solid transparent;
+                border-bottom: none;
+                background: transparent;
+                cursor: pointer;
+                font-size: 13px;
+                font-weight: 600;
+                color: #50575e;
+                border-radius: 4px 4px 0 0;
+                margin-bottom: -1px;
+            }
+            .mp-cfg-tab-btn:hover { color: #1d2327; }
+            .mp-cfg-tab-btn.is-active {
+                background: #fff;
+                color: #1d2327;
+                border-color: #c3c4c7;
+                border-bottom-color: #fff;
+            }
+            .mp-cfg-panel { display: none; background: #fff; border: 1px solid #c3c4c7; border-top: none; padding: 20px; }
+            .mp-cfg-panel.is-active { display: block; }
+            .mp-cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+            .mp-cfg-card {
+                border: 1px solid #dcdcde;
+                border-radius: 6px;
+                padding: 16px;
+                background: #fcfcfd;
+            }
+            .mp-cfg-card h3 { margin: 0 0 12px; font-size: 14px; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
+            .mp-cfg-field { margin-bottom: 12px; }
+            .mp-cfg-field:last-child { margin-bottom: 0; }
+            .mp-cfg-field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #2c3338; }
+            .mp-cfg-color-row { display: flex; align-items: center; gap: 8px; }
+            .mp-cfg-color-row input[type="color"] {
+                width: 40px;
+                height: 32px;
+                padding: 1px;
+                border: 1px solid #8c8f94;
+                border-radius: 4px;
+                background: #fff;
+                cursor: pointer;
+                flex-shrink: 0;
+            }
+            .mp-cfg-color-row input[type="text"] { width: 100%; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; }
+            .mp-cfg-iso-preview {
+                width: 96px;
+                height: 64px;
+                border-radius: 6px;
+                background: #111827;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 8px;
+                border: 1px solid #374151;
+            }
+            .mp-cfg-iso-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+            .mp-cfg-checkbox-list { display: flex; flex-direction: column; gap: 8px; }
+            .mp-cfg-checkbox-list label { font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+            .mp-cfg-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+        </style>
+
+        <nav class="mp-cfg-tabs" role="tablist">
+            <button type="button" class="mp-cfg-tab-btn is-active" data-tab="general">General &amp; Branding</button>
+            <button type="button" class="mp-cfg-tab-btn" data-tab="light">Colores Light</button>
+            <button type="button" class="mp-cfg-tab-btn" data-tab="dark">Colores Dark</button>
+            <button type="button" class="mp-cfg-tab-btn" data-tab="typography">Tipografías</button>
+            <button type="button" class="mp-cfg-tab-btn" data-tab="animations">Animaciones de Fondo</button>
+        </nav>
+
+        <form method="post" action="">
+            <?php wp_nonce_field('mp_site_config_save_action', 'mp_site_config_save_nonce'); ?>
+
+            <!-- TAB 1: GENERAL & BRANDING -->
+            <div class="mp-cfg-panel is-active" data-panel="general">
+                <div class="mp-cfg-grid">
+                    <div class="mp-cfg-card">
+                        <h3>Branding y Logo</h3>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-brand-text">Texto principal del logo (brandText)</label>
+                            <input
+                                type="text"
+                                id="mp-cfg-brand-text"
+                                name="mp_cfg[branding][brandText]"
+                                value="<?php echo esc_attr($options['branding']['brandText']); ?>"
+                                placeholder="<?php echo esc_attr($base_config['brand_name']); ?> (wp-config.php)"
+                                class="regular-text"
+                                style="width:100%;"
+                            />
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-subbrand-text">Submarca / vertical (subBrandText)</label>
+                            <input
+                                type="text"
+                                id="mp-cfg-subbrand-text"
+                                name="mp_cfg[branding][subBrandText]"
+                                value="<?php echo esc_attr($options['branding']['subBrandText']); ?>"
+                                placeholder="<?php echo esc_attr($base_config['site_label']); ?> (wp-config.php)"
+                                class="regular-text"
+                                style="width:100%;"
+                            />
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label style="display:flex;align-items:center;gap:8px;font-weight:500;">
+                                <input
+                                    type="checkbox"
+                                    name="mp_cfg[branding][copyright]"
+                                    value="1"
+                                    <?php checked($options['branding']['copyright']); ?>
+                                />
+                                Mostrar símbolo © en el logo
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mp-cfg-card">
+                        <h3>Isotipo (SVG recomendado)</h3>
+                        <div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">
+                            <div class="mp-cfg-iso-preview" id="mp-cfg-iso-preview">
+                                <?php if ($iso_preview !== '') : ?>
+                                    <img src="<?php echo esc_url($iso_preview); ?>" alt="Isotipo" />
+                                <?php else : ?>
+                                    <span style="color:#9ca3af;font-size:11px;">Local</span>
+                                <?php endif; ?>
+                            </div>
+                            <div style="display:flex;flex-direction:column;gap:6px;">
+                                <button type="button" class="button" id="mp-cfg-iso-pick">Seleccionar / subir SVG</button>
+                                <button type="button" class="button-link-delete" id="mp-cfg-iso-clear" style="text-align:left;padding:0;border:0;background:none;cursor:pointer;">
+                                    Usar isotipo local por defecto
+                                </button>
+                            </div>
+                        </div>
+
+                        <input type="hidden" id="mp-cfg-iso-id" name="mp_cfg[branding][isoId]" value="<?php echo esc_attr((string) $options['branding']['isoId']); ?>" />
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-iso-url">URL directa (opcional, ej. CDN)</label>
+                            <input
+                                type="url"
+                                id="mp-cfg-iso-url"
+                                name="mp_cfg[branding][isoUrl]"
+                                value="<?php echo esc_attr($options['branding']['isoUrl']); ?>"
+                                placeholder="https://cdn.topclassclub.com/..."
+                                class="regular-text"
+                                style="width:100%;"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="mp-cfg-card">
+                        <h3>Contacto y Constantes Activas</h3>
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-contact-id">ID del Formulario de Contacto</label>
+                            <input
+                                type="text"
+                                id="mp-cfg-contact-id"
+                                name="mp_cfg[contact][formId]"
+                                value="<?php echo esc_attr($options['contact']['formId']); ?>"
+                                placeholder="Ej: 1234"
+                                class="regular-text"
+                                style="width:100%;"
+                            />
+                        </div>
+                        <p class="description" style="margin-top:12px;">
+                            <strong>Slug sitio:</strong> <code><?php echo esc_html($base_config['site_slug']); ?></code><br />
+                            <strong>Namespace:</strong> <code><?php echo esc_html($base_config['api_namespace']); ?></code><br />
+                            <strong>CDN:</strong> <code><?php echo esc_html($base_config['cloudfront_domain'] !== '' ? $base_config['cloudfront_domain'] : 'No definido'); ?></code>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2 & 3: COLORES LIGHT / DARK -->
+            <?php foreach (array('light', 'dark') as $mode) : ?>
+                <div class="mp-cfg-panel" data-panel="<?php echo esc_attr($mode); ?>">
+                    <div class="mp-cfg-grid">
+                        <?php foreach ($palette_schema as $group_title => $fields) : ?>
+                            <div class="mp-cfg-card">
+                                <h3><?php echo esc_html($group_title); ?></h3>
+                                <?php foreach ($fields as $token_key => $meta) : ?>
+                                    <?php
+                                    $val      = $options['theme'][$mode][$token_key];
+                                    $input_id = 'mp-cfg-' . $mode . '-' . $token_key;
+                                    ?>
+                                    <div class="mp-cfg-field">
+                                        <label for="<?php echo esc_attr($input_id); ?>"><?php echo esc_html($meta['label']); ?></label>
+                                        <?php if ($meta['type'] === 'color') : ?>
+                                            <div class="mp-cfg-color-row">
+                                                <input
+                                                    type="color"
+                                                    value="<?php echo esc_attr(mp_site_extract_preview_hex($val)); ?>"
+                                                    data-target="<?php echo esc_attr($input_id); ?>"
+                                                    class="mp-cfg-color-picker"
+                                                    aria-label="Selector <?php echo esc_attr($meta['label']); ?>"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    id="<?php echo esc_attr($input_id); ?>"
+                                                    name="mp_cfg[theme][<?php echo esc_attr($mode); ?>][<?php echo esc_attr($token_key); ?>]"
+                                                    value="<?php echo esc_attr($val); ?>"
+                                                    class="mp-cfg-color-text"
+                                                />
+                                            </div>
+                                        <?php else : ?>
+                                            <input
+                                                type="text"
+                                                id="<?php echo esc_attr($input_id); ?>"
+                                                name="mp_cfg[theme][<?php echo esc_attr($mode); ?>][<?php echo esc_attr($token_key); ?>]"
+                                                value="<?php echo esc_attr($val); ?>"
+                                                placeholder="8px"
+                                                style="width:120px;font-family:ui-monospace,SFMono-Regular,monospace;"
+                                            />
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+
+            <!-- TAB 4: TIPOGRAFIAS -->
+            <div class="mp-cfg-panel" data-panel="typography">
+                <div class="mp-cfg-grid">
+                    <div class="mp-cfg-card">
+                        <h3>Fuentes disponibles en Next.js (1 a 3)</h3>
+                        <p class="description" style="margin-bottom:12px;">
+                            Catálogo optimizado vía <code>next/font/google</code> en <code>src/styles/fonts/fonts.ts</code>. Solo se cargan las que marques.
+                        </p>
+                        <div class="mp-cfg-checkbox-list" id="mp-cfg-fonts-list">
+                            <?php foreach ($fonts as $font_key => $font_meta) : ?>
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        class="mp-cfg-font-check"
+                                        name="mp_cfg[typography][enabled][]"
+                                        value="<?php echo esc_attr($font_key); ?>"
+                                        <?php checked(in_array($font_key, $options['typography']['enabled'], true)); ?>
+                                    />
+                                    <?php echo esc_html($font_meta['label']); ?>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="description" id="mp-cfg-font-hint" style="margin-top:10px;color:#b45309;display:none;"></p>
+                    </div>
+
+                    <div class="mp-cfg-card">
+                        <h3>Asignación por rol</h3>
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-font-primary">Fuente principal (body)</label>
+                            <select id="mp-cfg-font-primary" name="mp_cfg[typography][primary]" style="width:100%;">
+                                <?php foreach ($fonts as $font_key => $font_meta) : ?>
+                                    <option value="<?php echo esc_attr($font_key); ?>" <?php selected($options['typography']['primary'], $font_key); ?>>
+                                        <?php echo esc_html($font_meta['label']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-font-display">Fuente display (logo / títulos)</label>
+                            <select id="mp-cfg-font-display" name="mp_cfg[typography][display]" style="width:100%;">
+                                <?php foreach ($fonts as $font_key => $font_meta) : ?>
+                                    <option value="<?php echo esc_attr($font_key); ?>" <?php selected($options['typography']['display'], $font_key); ?>>
+                                        <?php echo esc_html($font_meta['label']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-font-accent">Fuente acento (opcional)</label>
+                            <select id="mp-cfg-font-accent" name="mp_cfg[typography][accent]" style="width:100%;">
+                                <option value="" <?php selected($options['typography']['accent'], ''); ?>>— Usar fuente principal —</option>
+                                <?php foreach ($fonts as $font_key => $font_meta) : ?>
+                                    <option value="<?php echo esc_attr($font_key); ?>" <?php selected($options['typography']['accent'], $font_key); ?>>
+                                        <?php echo esc_html($font_meta['label']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 5: ANIMACIONES DE FONDO -->
+            <div class="mp-cfg-panel" data-panel="animations">
+                <div class="mp-cfg-grid">
+                    <?php
+                    $slot_meta = array(
+                        'body' => array(
+                            'title' => 'Body Background Animation',
+                            'desc'  => 'Se renderiza detrás de toda la aplicación (fuera de <main>). Si apagas un breakpoint, el componente ni se monta.',
+                        ),
+                        'main' => array(
+                            'title' => 'Main Container Background Animation',
+                            'desc'  => 'Se renderiza dentro de <main>, debajo de la capa glass-blur del contenido.',
+                        ),
+                    );
+                    foreach ($slot_meta as $slot_key => $info) :
+                        $slot_cfg = $options['animations'][$slot_key];
+                        ?>
+                        <div class="mp-cfg-card">
+                            <h3><?php echo esc_html($info['title']); ?></h3>
+                            <p class="description" style="margin-bottom:12px;"><?php echo esc_html($info['desc']); ?></p>
+
+                            <div class="mp-cfg-field">
+                                <label>Efectos activos (selección múltiple)</label>
+                                <div class="mp-cfg-checkbox-list">
+                                    <?php foreach ($animations[$slot_key] as $eff_key => $eff_label) : ?>
+                                        <label>
+                                            <input
+                                                type="checkbox"
+                                                name="mp_cfg[animations][<?php echo esc_attr($slot_key); ?>][effects][]"
+                                                value="<?php echo esc_attr($eff_key); ?>"
+                                                <?php checked(in_array($eff_key, $slot_cfg['effects'], true)); ?>
+                                            />
+                                            <?php echo esc_html($eff_label); ?>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+
+                            <div class="mp-cfg-field" style="display:flex;gap:18px;margin-top:14px;">
+                                <label style="display:flex;align-items:center;gap:6px;font-weight:500;">
+                                    <input
+                                        type="checkbox"
+                                        name="mp_cfg[animations][<?php echo esc_attr($slot_key); ?>][desktop]"
+                                        value="1"
+                                        <?php checked($slot_cfg['desktop']); ?>
+                                    />
+                                    Activar en Desktop
+                                </label>
+                                <label style="display:flex;align-items:center;gap:6px;font-weight:500;">
+                                    <input
+                                        type="checkbox"
+                                        name="mp_cfg[animations][<?php echo esc_attr($slot_key); ?>][mobile]"
+                                        value="1"
+                                        <?php checked($slot_cfg['mobile']); ?>
+                                    />
+                                    Activar en Mobile
+                                </label>
+                            </div>
+
+                            <div class="mp-cfg-field" style="display:grid;grid-template-columns:1fr 110px;gap:12px;margin-top:12px;">
+                                <div>
+                                    <label for="mp-cfg-anim-blend-<?php echo esc_attr($slot_key); ?>">Blend Mode</label>
+                                    <select
+                                        id="mp-cfg-anim-blend-<?php echo esc_attr($slot_key); ?>"
+                                        name="mp_cfg[animations][<?php echo esc_attr($slot_key); ?>][blendMode]"
+                                        style="width:100%;"
+                                    >
+                                        <?php foreach ($blend_modes as $bm_key => $bm_label) : ?>
+                                            <option value="<?php echo esc_attr($bm_key); ?>" <?php selected($slot_cfg['blendMode'], $bm_key); ?>>
+                                                <?php echo esc_html($bm_label); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="mp-cfg-anim-opacity-<?php echo esc_attr($slot_key); ?>">Opacity (0–1)</label>
+                                    <input
+                                        type="number"
+                                        id="mp-cfg-anim-opacity-<?php echo esc_attr($slot_key); ?>"
+                                        name="mp_cfg[animations][<?php echo esc_attr($slot_key); ?>][opacity]"
+                                        value="<?php echo esc_attr((string) $slot_cfg['opacity']); ?>"
+                                        min="0"
+                                        max="1"
+                                        step="0.05"
+                                        style="width:100%;"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <div class="mp-cfg-actions">
+                <button type="submit" name="mp_site_config_save" class="button button-primary button-large">
+                    Guardar configuración
+                </button>
+            </div>
+        </form>
+
+        <form method="post" action="" style="margin-top:-36px;text-align:right;" onsubmit="return confirm('¿Restaurar todos los colores, fuentes, isotipo y animaciones a los valores por defecto?');">
+            <?php wp_nonce_field('mp_site_config_reset_action', 'mp_site_config_reset_nonce'); ?>
+            <button type="submit" name="mp_site_config_reset" class="button button-secondary">
+                Restaurar valores por defecto
+            </button>
+        </form>
+    </div>
+
+    <script>
+    (function () {
+        // Tab switcher
+        var tabBtns = document.querySelectorAll('.mp-cfg-tab-btn');
+        var panels = document.querySelectorAll('.mp-cfg-panel');
+        tabBtns.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var target = btn.getAttribute('data-tab');
+                tabBtns.forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+                panels.forEach(function (p) { p.classList.toggle('is-active', p.getAttribute('data-panel') === target); });
+            });
+        });
+
+        // Color picker <-> text input sync (preserves rgba strings when typing manually)
+        function toHex(str) {
+            str = (str || '').trim();
+            if (/^#[0-9a-fA-F]{6}$/.test(str)) return str.toLowerCase();
+            var s = str.match(/^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/);
+            if (s) return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
+            var r = str.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+            if (r) {
+                var h = function (n) { return Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'); };
+                return '#' + h(r[1]) + h(r[2]) + h(r[3]);
+            }
+            return null;
+        }
+
+        document.querySelectorAll('.mp-cfg-color-picker').forEach(function (picker) {
+            var input = document.getElementById(picker.getAttribute('data-target'));
+            if (!input) return;
+            picker.addEventListener('input', function () {
+                input.value = picker.value;
+            });
+            input.addEventListener('input', function () {
+                var hex = toHex(input.value);
+                if (hex) picker.value = hex;
+            });
+        });
+
+        // Enforce 1..3 enabled fonts
+        var fontChecks = document.querySelectorAll('.mp-cfg-font-check');
+        var fontHint = document.getElementById('mp-cfg-font-hint');
+        fontChecks.forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                var checked = Array.prototype.filter.call(fontChecks, function (el) { return el.checked; });
+                if (checked.length === 0) {
+                    cb.checked = true;
+                    fontHint.textContent = 'Debes mantener al menos 1 tipografía activa.';
+                    fontHint.style.display = 'block';
+                } else if (checked.length > 3) {
+                    cb.checked = false;
+                    fontHint.textContent = 'Máximo 3 tipografías activas simultáneamente.';
+                    fontHint.style.display = 'block';
+                } else {
+                    fontHint.style.display = 'none';
+                }
+            });
+        });
+
+        // Media library picker for Isotipo SVG
+        var pickBtn = document.getElementById('mp-cfg-iso-pick');
+        var clearBtn = document.getElementById('mp-cfg-iso-clear');
+        var isoIdInput = document.getElementById('mp-cfg-iso-id');
+        var isoUrlInput = document.getElementById('mp-cfg-iso-url');
+        var isoPreview = document.getElementById('mp-cfg-iso-preview');
+        var mediaFrame = null;
+
+        function setPreview(url) {
+            if (!isoPreview) return;
+            if (url) {
+                isoPreview.innerHTML = '<img src="' + url.replace(/"/g, '&quot;') + '" alt="Isotipo" />';
+            } else {
+                isoPreview.innerHTML = '<span style="color:#9ca3af;font-size:11px;">Local</span>';
+            }
+        }
+
+        if (pickBtn && window.wp && wp.media) {
+            pickBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                if (!mediaFrame) {
+                    mediaFrame = wp.media({
+                        title: 'Seleccionar isotipo (SVG)',
+                        button: { text: 'Usar este isotipo' },
+                        library: { type: 'image' },
+                        multiple: false
+                    });
+                    mediaFrame.on('select', function () {
+                        var attachment = mediaFrame.state().get('selection').first().toJSON();
+                        isoIdInput.value = attachment.id || 0;
+                        isoUrlInput.value = attachment.url || '';
+                        setPreview(attachment.url || '');
+                    });
+                }
+                mediaFrame.open();
+            });
+        }
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function () {
+                isoIdInput.value = '0';
+                isoUrlInput.value = '';
+                setPreview('');
+            });
+        }
+    })();
+    </script>
+    <?php
+}

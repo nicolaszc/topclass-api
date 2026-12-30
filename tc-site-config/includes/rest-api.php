@@ -15,14 +15,21 @@ add_action('rest_api_init', function () {
 });
 
 /**
- * Returns the base site configuration payload (ready to wire to ACF Options).
+ * Returns the unified site configuration payload from wp-config constants and native admin options.
  */
 function mp_site_rest_get_config() {
-    $config   = mp_site_get_config();
-    $branding = mp_site_read_acf_branding();
+    $config  = mp_site_get_config();
+    $options = mp_site_get_saved_options();
+
+    $brand_text = $options['branding']['brandText'] !== ''
+        ? $options['branding']['brandText']
+        : $config['brand_name'];
+    $sub_brand_text = $options['branding']['subBrandText'] !== ''
+        ? $options['branding']['subBrandText']
+        : $config['site_label'];
 
     $payload = array(
-        'site'     => array(
+        'site'       => array(
             'slug'        => $config['site_slug'],
             'brandName'   => $config['brand_name'],
             'label'       => $config['site_label'],
@@ -31,16 +38,18 @@ function mp_site_rest_get_config() {
             'cdnDomain'   => $config['cloudfront_domain'] !== '' ? $config['cloudfront_domain'] : null,
             'analyticsId' => $config['analytics_id'] !== '' ? $config['analytics_id'] : null,
         ),
-        'branding' => array(
-            'brandText'    => $config['brand_name'],
-            'subBrandText' => $config['site_label'],
-            'iso'          => $branding['iso'],
-            'isoLoading'   => $branding['isoLoading'],
-            'sparkle'      => $branding['sparkle'],
-            'copyright'    => true,
+        'branding'   => array(
+            'brandText'    => $brand_text,
+            'subBrandText' => $sub_brand_text,
+            'iso'          => $options['branding']['iso'],
+            'copyright'    => (bool) $options['branding']['copyright'],
         ),
-        'theme'    => mp_site_read_acf_theme(),
-        'contact'  => new stdClass(),
+        'typography' => $options['typography'],
+        'animations' => $options['animations'],
+        'theme'      => $options['theme'],
+        'contact'    => array(
+            'formId' => $options['contact']['formId'],
+        ),
     );
 
     $response = rest_ensure_response($payload);
