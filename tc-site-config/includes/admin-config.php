@@ -83,6 +83,7 @@ function mp_site_config_render_admin_page() {
     }
 
     $base_config    = mp_site_get_config();
+    $defaults       = mp_site_get_default_options();
     $options        = mp_site_get_saved_options();
     $palette_schema = mp_site_get_palette_schema();
     $fonts          = mp_site_get_available_fonts();
@@ -151,6 +152,51 @@ function mp_site_config_render_admin_page() {
                 flex-shrink: 0;
             }
             .mp-cfg-color-row input[type="text"] { width: 100%; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; }
+            .mp-cfg-reset-btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                height: 32px;
+                padding: 0 8px;
+                border: 1px solid #dcdcde;
+                border-radius: 4px;
+                background: #f6f7f7;
+                color: #646970;
+                font-size: 12px;
+                line-height: 1;
+                cursor: pointer;
+                flex-shrink: 0;
+                opacity: 0.65;
+                transition: opacity 150ms ease, border-color 150ms ease, background 150ms ease, color 150ms ease;
+            }
+            .mp-cfg-reset-btn:hover { opacity: 1; border-color: #8c8f94; color: #1d2327; }
+            .mp-cfg-reset-btn.is-modified {
+                opacity: 1;
+                border-color: #2271b1;
+                background: #f0f6fc;
+                color: #135e96;
+            }
+            .mp-cfg-default-dot {
+                position: relative;
+                width: 14px;
+                height: 14px;
+                border-radius: 3px;
+                border: 1px solid rgba(0, 0, 0, 0.2);
+                overflow: hidden;
+                flex-shrink: 0;
+                background-image:
+                    linear-gradient(45deg, #d1d5db 25%, transparent 25%),
+                    linear-gradient(-45deg, #d1d5db 25%, transparent 25%),
+                    linear-gradient(45deg, transparent 75%, #d1d5db 75%),
+                    linear-gradient(-45deg, transparent 75%, #d1d5db 75%);
+                background-size: 6px 6px;
+                background-position: 0 0, 0 3px, 3px -3px, -3px 0;
+            }
+            .mp-cfg-default-dot > span {
+                position: absolute;
+                inset: 0;
+                display: block;
+            }
             .mp-cfg-iso-preview {
                 width: 96px;
                 height: 64px;
@@ -283,15 +329,36 @@ function mp_site_config_render_admin_page() {
 
             <!-- TAB 2 & 3: COLORES LIGHT / DARK -->
             <?php foreach (array('light', 'dark') as $mode) : ?>
+                <?php
+                $mode_swatches = array();
+                foreach ($defaults['theme'][$mode] as $swatch_key => $swatch_val) {
+                    if ($swatch_key === 'glassBlur') {
+                        continue;
+                    }
+                    $hex = mp_site_extract_preview_hex($swatch_val);
+                    if (!in_array($hex, $mode_swatches, true)) {
+                        $mode_swatches[] = $hex;
+                    }
+                }
+                $datalist_id = 'mp-cfg-swatches-' . $mode;
+                ?>
                 <div class="mp-cfg-panel" data-panel="<?php echo esc_attr($mode); ?>">
+                    <datalist id="<?php echo esc_attr($datalist_id); ?>">
+                        <?php foreach ($mode_swatches as $swatch_hex) : ?>
+                            <option value="<?php echo esc_attr($swatch_hex); ?>"></option>
+                        <?php endforeach; ?>
+                    </datalist>
                     <div class="mp-cfg-grid">
                         <?php foreach ($palette_schema as $group_title => $fields) : ?>
                             <div class="mp-cfg-card">
                                 <h3><?php echo esc_html($group_title); ?></h3>
                                 <?php foreach ($fields as $token_key => $meta) : ?>
                                     <?php
-                                    $val      = $options['theme'][$mode][$token_key];
-                                    $input_id = 'mp-cfg-' . $mode . '-' . $token_key;
+                                    $val         = $options['theme'][$mode][$token_key];
+                                    $default_val = $defaults['theme'][$mode][$token_key];
+                                    $is_modified = strtolower(trim($val)) !== strtolower(trim($default_val));
+                                    $input_id    = 'mp-cfg-' . $mode . '-' . $token_key;
+                                    $reset_title = 'Default: ' . $default_val . ' — Click para restaurar solo esta variable';
                                     ?>
                                     <div class="mp-cfg-field">
                                         <label for="<?php echo esc_attr($input_id); ?>"><?php echo esc_html($meta['label']); ?></label>
@@ -299,6 +366,7 @@ function mp_site_config_render_admin_page() {
                                             <div class="mp-cfg-color-row">
                                                 <input
                                                     type="color"
+                                                    list="<?php echo esc_attr($datalist_id); ?>"
                                                     value="<?php echo esc_attr(mp_site_extract_preview_hex($val)); ?>"
                                                     data-target="<?php echo esc_attr($input_id); ?>"
                                                     class="mp-cfg-color-picker"
@@ -309,18 +377,47 @@ function mp_site_config_render_admin_page() {
                                                     id="<?php echo esc_attr($input_id); ?>"
                                                     name="mp_cfg[theme][<?php echo esc_attr($mode); ?>][<?php echo esc_attr($token_key); ?>]"
                                                     value="<?php echo esc_attr($val); ?>"
+                                                    data-default="<?php echo esc_attr($default_val); ?>"
                                                     class="mp-cfg-color-text"
                                                 />
+                                                <button
+                                                    type="button"
+                                                    class="mp-cfg-reset-btn<?php echo $is_modified ? ' is-modified' : ''; ?>"
+                                                    data-target="<?php echo esc_attr($input_id); ?>"
+                                                    data-default="<?php echo esc_attr($default_val); ?>"
+                                                    title="<?php echo esc_attr($reset_title); ?>"
+                                                    aria-label="<?php echo esc_attr($reset_title); ?>"
+                                                >
+                                                    <span class="mp-cfg-default-dot" aria-hidden="true">
+                                                        <span style="background:<?php echo esc_attr($default_val); ?>;"></span>
+                                                    </span>
+                                                    <span aria-hidden="true">↺</span>
+                                                </button>
                                             </div>
                                         <?php else : ?>
-                                            <input
-                                                type="text"
-                                                id="<?php echo esc_attr($input_id); ?>"
-                                                name="mp_cfg[theme][<?php echo esc_attr($mode); ?>][<?php echo esc_attr($token_key); ?>]"
-                                                value="<?php echo esc_attr($val); ?>"
-                                                placeholder="8px"
-                                                style="width:120px;font-family:ui-monospace,SFMono-Regular,monospace;"
-                                            />
+                                            <div class="mp-cfg-color-row">
+                                                <input
+                                                    type="text"
+                                                    id="<?php echo esc_attr($input_id); ?>"
+                                                    name="mp_cfg[theme][<?php echo esc_attr($mode); ?>][<?php echo esc_attr($token_key); ?>]"
+                                                    value="<?php echo esc_attr($val); ?>"
+                                                    data-default="<?php echo esc_attr($default_val); ?>"
+                                                    placeholder="8px"
+                                                    class="mp-cfg-color-text"
+                                                    style="width:120px;flex-shrink:0;"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    class="mp-cfg-reset-btn<?php echo $is_modified ? ' is-modified' : ''; ?>"
+                                                    data-target="<?php echo esc_attr($input_id); ?>"
+                                                    data-default="<?php echo esc_attr($default_val); ?>"
+                                                    title="<?php echo esc_attr($reset_title); ?>"
+                                                    aria-label="<?php echo esc_attr($reset_title); ?>"
+                                                >
+                                                    <span>Default: <?php echo esc_html($default_val); ?></span>
+                                                    <span aria-hidden="true">↺</span>
+                                                </button>
+                                            </div>
                                         <?php endif; ?>
                                     </div>
                                 <?php endforeach; ?>
@@ -529,15 +626,49 @@ function mp_site_config_render_admin_page() {
             return null;
         }
 
+        function syncModifiedState(input) {
+            if (!input || !input.id) return;
+            var btn = document.querySelector('.mp-cfg-reset-btn[data-target="' + input.id + '"]');
+            if (!btn) return;
+            var defVal = (btn.getAttribute('data-default') || '').trim().toLowerCase();
+            var curVal = (input.value || '').trim().toLowerCase();
+            btn.classList.toggle('is-modified', curVal !== defVal);
+        }
+
         document.querySelectorAll('.mp-cfg-color-picker').forEach(function (picker) {
             var input = document.getElementById(picker.getAttribute('data-target'));
             if (!input) return;
             picker.addEventListener('input', function () {
                 input.value = picker.value;
+                syncModifiedState(input);
             });
             input.addEventListener('input', function () {
                 var hex = toHex(input.value);
                 if (hex) picker.value = hex;
+                syncModifiedState(input);
+            });
+        });
+
+        document.querySelectorAll('.mp-cfg-color-text').forEach(function (input) {
+            input.addEventListener('input', function () {
+                syncModifiedState(input);
+            });
+            syncModifiedState(input);
+        });
+
+        document.querySelectorAll('.mp-cfg-reset-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var targetId = btn.getAttribute('data-target');
+                var defVal = btn.getAttribute('data-default') || '';
+                var input = document.getElementById(targetId);
+                if (!input) return;
+                input.value = defVal;
+                var picker = document.querySelector('.mp-cfg-color-picker[data-target="' + targetId + '"]');
+                if (picker) {
+                    var hex = toHex(defVal);
+                    if (hex) picker.value = hex;
+                }
+                syncModifiedState(input);
             });
         });
 
