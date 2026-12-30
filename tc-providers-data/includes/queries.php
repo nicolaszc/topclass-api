@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 /**
  * Fetches provider users ordered deterministically by ID ASC.
  */
-function mp_providers_get_provider_users() {
+function mp_providers_get_provider_users($include_hidden = false) {
     $config = mp_providers_get_config();
     $query  = new WP_User_Query(array(
         'role'    => $config['provider_role'],
@@ -16,13 +16,23 @@ function mp_providers_get_provider_users() {
     ));
 
     $results = $query->get_results();
-    return is_array($results) ? $results : array();
+    if (!is_array($results)) {
+        return array();
+    }
+
+    if (!$include_hidden && function_exists('mp_site_is_provider_hidden')) {
+        $results = array_values(array_filter($results, function ($user) {
+            return !mp_site_is_provider_hidden($user);
+        }));
+    }
+
+    return $results;
 }
 
 /**
  * Finds a provider user by numeric ID or slug (user_login / user_nicename).
  */
-function mp_providers_find_user($identifier) {
+function mp_providers_find_user($identifier, $include_hidden = false) {
     $config = mp_providers_get_config();
     $user   = false;
 
@@ -37,6 +47,10 @@ function mp_providers_find_user($identifier) {
     }
 
     if (!$user || !in_array($config['provider_role'], (array) $user->roles, true)) {
+        return null;
+    }
+
+    if (!$include_hidden && function_exists('mp_site_is_provider_hidden') && mp_site_is_provider_hidden($user)) {
         return null;
     }
 

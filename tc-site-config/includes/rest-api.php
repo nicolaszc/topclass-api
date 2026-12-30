@@ -50,6 +50,10 @@ function mp_site_rest_get_config() {
         'contact'    => array(
             'formId' => $options['contact']['formId'],
         ),
+        'customCss'  => $options['customCss'],
+        'visibility' => array(
+            'hiddenSlugs' => $options['visibility']['hiddenSlugs'],
+        ),
     );
 
     $response = rest_ensure_response($payload);

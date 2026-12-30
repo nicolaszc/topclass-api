@@ -227,7 +227,68 @@ function mp_site_get_default_options() {
         'contact'    => array(
             'formId' => '',
         ),
+        'customCss'  => '',
+        'visibility' => array(
+            'hiddenSlugs' => array(),
+        ),
     );
+}
+
+/**
+ * Sanitizes emergency custom CSS injected inside `<style id="site-custom-css">`.
+ * Strips any `<style>` or `<script>` tags to prevent breaking out of the style block.
+ */
+function mp_site_sanitize_custom_css($raw) {
+    if (!is_string($raw)) {
+        return '';
+    }
+
+    $css = wp_unslash($raw);
+    $css = preg_replace('/<\/?style\b[^>]*>/i', '', $css);
+    $css = preg_replace('/<\/?script\b[^>]*>/i', '', $css);
+    $css = trim((string) $css);
+
+    if (strlen($css) > 65536) {
+        $css = substr($css, 0, 65536);
+    }
+
+    return $css;
+}
+
+/**
+ * Sanitizes a list of provider slugs (checkbox array and/or comma/newline string).
+ *
+ * @return array<int, string>
+ */
+function mp_site_sanitize_slug_list($raw_list, $extra_raw = '') {
+    $candidates = array();
+
+    if (is_array($raw_list)) {
+        foreach ($raw_list as $item) {
+            if (is_string($item)) {
+                $candidates[] = wp_unslash($item);
+            }
+        }
+    }
+
+    if (is_string($extra_raw) && trim($extra_raw) !== '') {
+        $parts = preg_split('/[\s,;]+/', wp_unslash($extra_raw));
+        if (is_array($parts)) {
+            foreach ($parts as $part) {
+                $candidates[] = $part;
+            }
+        }
+    }
+
+    $slugs = array();
+    foreach ($candidates as $candidate) {
+        $slug = sanitize_title(trim((string) $candidate));
+        if ($slug !== '' && !in_array($slug, $slugs, true)) {
+            $slugs[] = $slug;
+        }
+    }
+
+    return $slugs;
 }
 
 /**
@@ -374,12 +435,26 @@ function mp_site_sanitize_options($raw) {
         'formId' => isset($raw_contact['formId']) ? sanitize_text_field(wp_unslash($raw_contact['formId'])) : '',
     );
 
+    // Emergency custom CSS
+    $custom_css = isset($raw['customCss']) ? mp_site_sanitize_custom_css($raw['customCss']) : '';
+
+    // Hidden providers (hard-hidden server-side without deleting data)
+    $raw_visibility = isset($raw['visibility']) && is_array($raw['visibility']) ? $raw['visibility'] : array();
+    $hidden_slugs   = mp_site_sanitize_slug_list(
+        isset($raw_visibility['hiddenSlugs']) ? $raw_visibility['hiddenSlugs'] : array(),
+        isset($raw_visibility['extraSlugs']) ? $raw_visibility['extraSlugs'] : ''
+    );
+
     return array(
         'branding'   => $branding,
         'typography' => $typography,
         'animations' => $animations,
         'theme'      => $theme,
         'contact'    => $contact,
+        'customCss'  => $custom_css,
+        'visibility' => array(
+            'hiddenSlugs' => $hidden_slugs,
+        ),
     );
 }
 
@@ -405,6 +480,8 @@ function mp_site_get_saved_options() {
                 'dark'  => isset($saved['theme']['dark']) && is_array($saved['theme']['dark']) ? array_merge($defaults['theme']['dark'], $saved['theme']['dark']) : $defaults['theme']['dark'],
             ),
             'contact'    => isset($saved['contact']) && is_array($saved['contact']) ? array_merge($defaults['contact'], $saved['contact']) : $defaults['contact'],
+            'customCss'  => isset($saved['customCss']) ? $saved['customCss'] : $defaults['customCss'],
+            'visibility' => isset($saved['visibility']) && is_array($saved['visibility']) ? array_merge($defaults['visibility'], $saved['visibility']) : $defaults['visibility'],
         ));
     }
 
@@ -421,4 +498,49 @@ function mp_site_get_saved_options() {
     $merged['branding']['iso'] = $iso_url !== '' ? $iso_url : null;
 
     return $merged;
+}
+
+/**
+ * Returns the normalized list of provider slugs hidden server-side (cached per request).
+ *
+ * @return array<int, string>
+ */
+function mp_site_get_hidden_provider_slugs() {
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+
+    $saved = get_option(MP_SITE_THEME_OPTION_KEY, array());
+    if (!is_array($saved) || empty($saved['visibility']['hiddenSlugs']) || !is_array($saved['visibility']['hiddenSlugs'])) {
+        $cache = array();
+        return $cache;
+    }
+
+    $cache = mp_site_sanitize_slug_list($saved['visibility']['hiddenSlugs']);
+    return $cache;
+}
+
+/**
+ * Checks whether a provider WP_User or slug string is currently hidden server-side.
+ */
+function mp_site_is_provider_hidden($user_or_slug) {
+    $hidden = mp_site_get_hidden_provider_slugs();
+    if (empty($hidden)) {
+        return false;
+    }
+
+    if ($user_or_slug instanceof WP_User) {
+        $nicename = sanitize_title((string) $user_or_slug->user_nicename);
+        $login    = sanitize_title((string) $user_or_slug->user_login);
+        return ($nicename !== '' && in_array($nicename, $hidden, true))
+            || ($login !== '' && in_array($login, $hidden, true));
+    }
+
+    if (is_string($user_or_slug)) {
+        $slug = sanitize_title($user_or_slug);
+        return $slug !== '' && in_array($slug, $hidden, true);
+    }
+
+    return false;
 }

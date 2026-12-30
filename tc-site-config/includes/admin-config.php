@@ -91,6 +91,33 @@ function mp_site_config_render_admin_page() {
     $blend_modes    = mp_site_get_blend_modes();
     $iso_preview    = !empty($options['branding']['iso']) ? $options['branding']['iso'] : '';
     $endpoint_url   = rest_url($base_config['api_namespace'] . '/site-config');
+    $hidden_slugs   = isset($options['visibility']['hiddenSlugs']) && is_array($options['visibility']['hiddenSlugs'])
+        ? $options['visibility']['hiddenSlugs']
+        : array();
+    $hidden_count   = count($hidden_slugs);
+
+    // Fetch ALL providers (including currently hidden) so admin can hide/restore them.
+    if (function_exists('mp_providers_get_provider_users')) {
+        $all_providers = mp_providers_get_provider_users(true);
+    } else {
+        $role_name     = defined('MP_PROVIDER_ROLE') ? (string) MP_PROVIDER_ROLE : 'wc_product_vendors_admin_vendor';
+        $provider_q    = new WP_User_Query(array(
+            'role'    => $role_name,
+            'orderby' => 'display_name',
+            'order'   => 'ASC',
+        ));
+        $all_providers = $provider_q->get_results();
+    }
+    if (!is_array($all_providers)) {
+        $all_providers = array();
+    }
+
+    // Track slugs not matched by existing users so they remain editable in the extra field.
+    $known_slugs = array();
+    foreach ($all_providers as $u) {
+        $known_slugs[] = sanitize_title($u->user_nicename !== '' ? $u->user_nicename : $u->user_login);
+    }
+    $extra_hidden_slugs = array_values(array_diff($hidden_slugs, $known_slugs));
     ?>
     <div class="wrap mp-cfg-wrap">
         <h1>Configuración del Sitio</h1>
@@ -212,6 +239,47 @@ function mp_site_config_render_admin_page() {
             .mp-cfg-checkbox-list { display: flex; flex-direction: column; gap: 8px; }
             .mp-cfg-checkbox-list label { font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; }
             .mp-cfg-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+            .mp-cfg-badge {
+                display: inline-block;
+                margin-left: 6px;
+                padding: 1px 6px;
+                border-radius: 999px;
+                background: #d63638;
+                color: #fff;
+                font-size: 11px;
+                font-weight: 600;
+                line-height: 1.4;
+            }
+            .mp-cfg-provider-list {
+                max-height: 320px;
+                overflow-y: auto;
+                border: 1px solid #dcdcde;
+                border-radius: 4px;
+                background: #fff;
+                padding: 4px;
+            }
+            .mp-cfg-provider-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 6px 8px;
+                border-radius: 4px;
+                cursor: pointer;
+                font-size: 12px;
+            }
+            .mp-cfg-provider-row:hover { background: #f6f7f7; }
+            .mp-cfg-provider-row.is-hidden { background: #fcf0f1; color: #8a2424; }
+            .mp-cfg-provider-row code { font-size: 11px; color: #646970; margin-left: auto; }
+            .mp-cfg-cheatsheet {
+                margin-top: 10px;
+                padding: 10px 12px;
+                background: #f6f7f7;
+                border: 1px solid #dcdcde;
+                border-radius: 4px;
+                font-size: 12px;
+                line-height: 1.65;
+            }
+            .mp-cfg-cheatsheet code { font-size: 11px; }
         </style>
 
         <nav class="mp-cfg-tabs" role="tablist">
@@ -220,6 +288,9 @@ function mp_site_config_render_admin_page() {
             <button type="button" class="mp-cfg-tab-btn" data-tab="dark">Colores Dark</button>
             <button type="button" class="mp-cfg-tab-btn" data-tab="typography">Tipografías</button>
             <button type="button" class="mp-cfg-tab-btn" data-tab="animations">Animaciones de Fondo</button>
+            <button type="button" class="mp-cfg-tab-btn" data-tab="emergency">
+                Emergencia &amp; CSS<?php if ($hidden_count > 0) : ?><span class="mp-cfg-badge"><?php echo esc_html((string) $hidden_count); ?></span><?php endif; ?>
+            </button>
         </nav>
 
         <form method="post" action="">
@@ -584,6 +655,97 @@ function mp_site_config_render_admin_page() {
                 </div>
             </div>
 
+            <!-- TAB 6: EMERGENCIA & CSS ADICIONAL -->
+            <div class="mp-cfg-panel" data-panel="emergency">
+                <div class="mp-cfg-grid">
+                    <div class="mp-cfg-card">
+                        <h3>Ocultar / Bloquear Modelos (sin borrar datos)</h3>
+                        <p class="description" style="margin-bottom:12px;">
+                            Las modelos marcadas se excluyen <strong>desde el servidor</strong> de la API, Home, Hero Banners, Moods, Búsqueda y <code>/modelo/{slug}</code> (devuelve HTTP 404). Sus fotos, datos y cuenta siguen intactos en WordPress.
+                        </p>
+
+                        <div class="mp-cfg-field">
+                            <input
+                                type="search"
+                                id="mp-cfg-provider-filter"
+                                placeholder="Filtrar por nombre o slug..."
+                                style="width:100%;"
+                            />
+                        </div>
+
+                        <div class="mp-cfg-provider-list" id="mp-cfg-provider-list">
+                            <?php if (empty($all_providers)) : ?>
+                                <p class="description" style="padding:8px;">No se encontraron modelos registradas.</p>
+                            <?php else : ?>
+                                <?php foreach ($all_providers as $prov_user) : ?>
+                                    <?php
+                                    $prov_slug = sanitize_title($prov_user->user_nicename !== '' ? $prov_user->user_nicename : $prov_user->user_login);
+                                    $prov_name = trim($prov_user->first_name . ' ' . $prov_user->last_name);
+                                    if ($prov_name === '') {
+                                        $prov_name = $prov_user->display_name;
+                                    }
+                                    $is_hidden = in_array($prov_slug, $hidden_slugs, true);
+                                    $search_text = strtolower($prov_name . ' ' . $prov_slug);
+                                    ?>
+                                    <label
+                                        class="mp-cfg-provider-row<?php echo $is_hidden ? ' is-hidden' : ''; ?>"
+                                        data-search="<?php echo esc_attr($search_text); ?>"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            class="mp-cfg-hide-check"
+                                            name="mp_cfg[visibility][hiddenSlugs][]"
+                                            value="<?php echo esc_attr($prov_slug); ?>"
+                                            <?php checked($is_hidden); ?>
+                                        />
+                                        <span><?php echo esc_html($prov_name); ?></span>
+                                        <code><?php echo esc_html($prov_slug); ?></code>
+                                    </label>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+
+                        <div class="mp-cfg-field" style="margin-top:12px;">
+                            <label for="mp-cfg-extra-slugs">Slugs adicionales (separados por coma)</label>
+                            <input
+                                type="text"
+                                id="mp-cfg-extra-slugs"
+                                name="mp_cfg[visibility][extraSlugs]"
+                                value="<?php echo esc_attr(implode(', ', $extra_hidden_slugs)); ?>"
+                                placeholder="ej: modelo-a, modelo-b"
+                                style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="mp-cfg-card">
+                        <h3>CSS Adicional en &lt;head&gt;</h3>
+                        <p class="description" style="margin-bottom:10px;">
+                            Se inyecta justo <strong>debajo</strong> de las variables del tema (<code>#site-theme-vars</code>) en <code>&lt;style id="site-custom-css"&gt;</code>. Ideal para ajustes visuales urgentes o destacar una modelo puntual sin recompilar.
+                        </p>
+
+                        <div class="mp-cfg-field">
+                            <textarea
+                                id="mp-cfg-custom-css"
+                                name="mp_cfg[customCss]"
+                                rows="14"
+                                spellcheck="false"
+                                placeholder="/* Ejemplo: destacar una modelo puntual */&#10;.card-ejemplo-modelo {&#10;  outline: 2px solid var(--brand-accent);&#10;}"
+                                style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;line-height:1.5;tab-size:2;"
+                            ><?php echo esc_textarea($options['customCss']); ?></textarea>
+                        </div>
+
+                        <div class="mp-cfg-cheatsheet">
+                            <strong>Clases disponibles por modelo:</strong><br />
+                            <code>.card-{slug}</code> — Card de la modelo (home, búsqueda, relacionados)<br />
+                            <code>.mood-{slug}</code> — Círculo y modal visor de moods<br />
+                            <code>.banner-{slug}</code> — Slide del hero banner (fondo y captions)<br />
+                            <code>.profile-{slug}</code> — Página de perfil <code>/modelo/{slug}</code>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="mp-cfg-actions">
                 <button type="submit" name="mp_site_config_save" class="button button-primary button-large">
                     Guardar configuración
@@ -737,6 +899,26 @@ function mp_site_config_render_admin_page() {
                 setPreview('');
             });
         }
+
+        // Filter providers list in Emergency tab
+        var provFilter = document.getElementById('mp-cfg-provider-filter');
+        var provRows = document.querySelectorAll('.mp-cfg-provider-row');
+        if (provFilter && provRows.length) {
+            provFilter.addEventListener('input', function () {
+                var q = (provFilter.value || '').trim().toLowerCase();
+                provRows.forEach(function (row) {
+                    var hay = row.getAttribute('data-search') || '';
+                    row.style.display = !q || hay.indexOf(q) !== -1 ? 'flex' : 'none';
+                });
+            });
+        }
+
+        document.querySelectorAll('.mp-cfg-hide-check').forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                var row = cb.closest('.mp-cfg-provider-row');
+                if (row) row.classList.toggle('is-hidden', cb.checked);
+            });
+        });
     })();
     </script>
     <?php

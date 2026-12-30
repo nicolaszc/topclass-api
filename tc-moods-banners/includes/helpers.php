@@ -20,7 +20,17 @@ function mp_moods_get_provider_users() {
     ));
 
     $results = $query->get_results();
-    return is_array($results) ? $results : array();
+    if (!is_array($results)) {
+        return array();
+    }
+
+    if (function_exists('mp_site_is_provider_hidden')) {
+        $results = array_values(array_filter($results, function ($user) {
+            return !mp_site_is_provider_hidden($user);
+        }));
+    }
+
+    return $results;
 }
 
 /**
