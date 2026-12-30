@@ -127,6 +127,65 @@ function mp_site_get_palette_keys() {
 }
 
 /**
+ * Default admin-managed provider categories.
+ *
+ * @return array<int, array{slug: string, label: string}>
+ */
+function mp_site_get_default_categories() {
+    return array(
+        array('slug' => 'servicio',  'label' => 'Servicio'),
+        array('slug' => 'contenido', 'label' => 'Contenido'),
+        array('slug' => 'activa',    'label' => 'Activa'),
+        array('slug' => 'pasiva',    'label' => 'Pasiva'),
+        array('slug' => 'dotada',    'label' => 'Dotada'),
+        array('slug' => 'busto',     'label' => 'Busto +'),
+        array('slug' => 'cola',      'label' => 'Cola +'),
+        array('slug' => 'sale',      'label' => 'Sale'),
+    );
+}
+
+/**
+ * Sanitizes admin-managed provider category rows.
+ *
+ * @return array<int, array{slug: string, label: string}>
+ */
+function mp_site_sanitize_categories($raw) {
+    if (!is_array($raw)) {
+        return mp_site_get_default_categories();
+    }
+
+    $seen   = array();
+    $result = array();
+
+    foreach ($raw as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $label = isset($row['label']) ? sanitize_text_field(trim((string) wp_unslash($row['label']))) : '';
+        $slug  = isset($row['slug']) ? sanitize_title(trim((string) wp_unslash($row['slug']))) : '';
+
+        if ($slug === '' && $label !== '') {
+            $slug = sanitize_title($label);
+        }
+        if ($label === '' && $slug !== '') {
+            $label = ucfirst(str_replace('-', ' ', $slug));
+        }
+
+        if ($slug === '' || $label === '' || isset($seen[$slug])) {
+            continue;
+        }
+
+        $seen[$slug] = true;
+        $result[]    = array(
+            'slug'  => $slug,
+            'label' => $label,
+        );
+    }
+
+    return !empty($result) ? $result : mp_site_get_default_categories();
+}
+
+/**
  * Canonical default site configuration matching `src/config/site-theme.json`.
  */
 function mp_site_get_default_options() {
@@ -227,6 +286,7 @@ function mp_site_get_default_options() {
         'contact'    => array(
             'formId' => '',
         ),
+        'categories' => mp_site_get_default_categories(),
         'customCss'  => '',
         'customJs'   => '',
         'integrations' => array(
@@ -499,6 +559,7 @@ function mp_site_sanitize_options($raw) {
         'animations'   => $animations,
         'theme'        => $theme,
         'contact'      => $contact,
+        'categories'   => isset($raw['categories']) ? mp_site_sanitize_categories($raw['categories']) : $defaults['categories'],
         'customCss'    => $custom_css,
         'customJs'     => $custom_js,
         'integrations' => $integrations,
@@ -530,6 +591,7 @@ function mp_site_get_saved_options() {
                 'dark'  => isset($saved['theme']['dark']) && is_array($saved['theme']['dark']) ? array_merge($defaults['theme']['dark'], $saved['theme']['dark']) : $defaults['theme']['dark'],
             ),
             'contact'      => isset($saved['contact']) && is_array($saved['contact']) ? array_merge($defaults['contact'], $saved['contact']) : $defaults['contact'],
+            'categories'   => isset($saved['categories']) && is_array($saved['categories']) ? $saved['categories'] : $defaults['categories'],
             'customCss'    => isset($saved['customCss']) ? $saved['customCss'] : $defaults['customCss'],
             'customJs'     => isset($saved['customJs']) ? $saved['customJs'] : $defaults['customJs'],
             'integrations' => isset($saved['integrations']) && is_array($saved['integrations']) ? array_merge($defaults['integrations'], $saved['integrations']) : $defaults['integrations'],
@@ -612,4 +674,25 @@ function mp_site_get_google_maps_api_key() {
 
     $config = mp_site_get_config();
     return $config['google_maps_api_key'];
+}
+
+/**
+ * Returns the active admin-managed provider categories (cached per request).
+ *
+ * @return array<int, array{slug: string, label: string}>
+ */
+function mp_site_get_categories() {
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+
+    $saved = get_option(MP_SITE_THEME_OPTION_KEY, array());
+    if (is_array($saved) && !empty($saved['categories']) && is_array($saved['categories'])) {
+        $cache = mp_site_sanitize_categories($saved['categories']);
+        return $cache;
+    }
+
+    $cache = mp_site_get_default_categories();
+    return $cache;
 }

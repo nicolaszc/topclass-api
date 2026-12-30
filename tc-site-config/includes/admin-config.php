@@ -395,6 +395,61 @@ function mp_site_config_render_admin_page() {
                             <strong>CDN:</strong> <code><?php echo esc_html($base_config['cloudfront_domain'] !== '' ? $base_config['cloudfront_domain'] : 'No definido'); ?></code>
                         </p>
                     </div>
+
+                    <div class="mp-cfg-card" style="grid-column: 1 / -1;">
+                        <h3>Categorías de Modelos (solo Admin)</h3>
+                        <p class="description" style="margin-bottom:12px;">
+                            Solo el administrador puede crear o eliminar categorías. Las modelos únicamente pueden seleccionar entre las que definas aquí desde su perfil (<code>servicio</code>, <code>contenido</code> y <code>sale</code> también se asignan automáticamente cuando aplican).
+                        </p>
+
+                        <table class="widefat striped" id="mp-cfg-categories-table" style="max-width:720px;">
+                            <thead>
+                                <tr>
+                                    <th style="width:45%;">Nombre visible</th>
+                                    <th style="width:40%;">Slug (URL / filtro)</th>
+                                    <th style="width:15%;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="mp-cfg-categories-body">
+                                <?php
+                                $cat_rows = isset($options['categories']) && is_array($options['categories'])
+                                    ? array_values($options['categories'])
+                                    : mp_site_get_default_categories();
+                                foreach ($cat_rows as $idx => $cat) :
+                                    ?>
+                                    <tr class="mp-cfg-cat-row">
+                                        <td>
+                                            <input
+                                                type="text"
+                                                name="mp_cfg[categories][<?php echo esc_attr((string) $idx); ?>][label]"
+                                                value="<?php echo esc_attr($cat['label']); ?>"
+                                                placeholder="Ej: Activa"
+                                                style="width:100%;"
+                                            />
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="text"
+                                                name="mp_cfg[categories][<?php echo esc_attr((string) $idx); ?>][slug]"
+                                                value="<?php echo esc_attr($cat['slug']); ?>"
+                                                placeholder="ej: activa (opcional)"
+                                                style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;"
+                                            />
+                                        </td>
+                                        <td style="text-align:right;">
+                                            <button type="button" class="button-link-delete mp-cfg-cat-remove" style="border:0;background:none;cursor:pointer;">
+                                                Quitar
+                                            </button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+
+                        <p style="margin:12px 0 0;">
+                            <button type="button" class="button" id="mp-cfg-cat-add">+ Agregar categoría</button>
+                        </p>
+                    </div>
                 </div>
             </div>
 
@@ -983,6 +1038,33 @@ function mp_site_config_render_admin_page() {
                 if (row) row.classList.toggle('is-hidden', cb.checked);
             });
         });
+
+        // Categories repeater (admin-only)
+        var catBody = document.getElementById('mp-cfg-categories-body');
+        var catAddBtn = document.getElementById('mp-cfg-cat-add');
+        var nextCatIdx = catBody ? catBody.querySelectorAll('.mp-cfg-cat-row').length : 0;
+
+        if (catBody && catAddBtn) {
+            catAddBtn.addEventListener('click', function () {
+                var idx = nextCatIdx++;
+                var tr = document.createElement('tr');
+                tr.className = 'mp-cfg-cat-row';
+                tr.innerHTML =
+                    '<td><input type="text" name="mp_cfg[categories][' + idx + '][label]" placeholder="Ej: VIP" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_cfg[categories][' + idx + '][slug]" placeholder="ej: vip (opcional)" style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;" /></td>' +
+                    '<td style="text-align:right;"><button type="button" class="button-link-delete mp-cfg-cat-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                catBody.appendChild(tr);
+            });
+
+            catBody.addEventListener('click', function (e) {
+                if (e.target && e.target.classList.contains('mp-cfg-cat-remove')) {
+                    var row = e.target.closest('.mp-cfg-cat-row');
+                    if (row && catBody.querySelectorAll('.mp-cfg-cat-row').length > 1) {
+                        row.remove();
+                    }
+                }
+            });
+        }
     })();
     </script>
     <?php

@@ -47,9 +47,10 @@ function mp_site_rest_get_config() {
         'typography' => $options['typography'],
         'animations' => $options['animations'],
         'theme'      => $options['theme'],
-        'contact'    => array(
+        'contact'      => array(
             'formId' => $options['contact']['formId'],
         ),
+        'categories'   => $options['categories'],
         'customCss'    => $options['customCss'],
         'customJs'     => $options['customJs'],
         'integrations' => array(

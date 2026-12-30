@@ -16,5 +16,6 @@ require_once MP_PROVIDERS_PATH . 'includes/config.php';
 require_once MP_PROVIDERS_PATH . 'includes/helpers.php';
 require_once MP_PROVIDERS_PATH . 'includes/queries.php';
 require_once MP_PROVIDERS_PATH . 'includes/service-sync.php';
+require_once MP_PROVIDERS_PATH . 'includes/categories-admin.php';
 require_once MP_PROVIDERS_PATH . 'includes/rest-api.php';
 require_once MP_PROVIDERS_PATH . 'includes/exporter.php';

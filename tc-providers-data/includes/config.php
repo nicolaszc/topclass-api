@@ -61,6 +61,7 @@ function mp_providers_get_config() {
             'youtube'       => 'provider_youtube',
             'rank'          => 'provider_rank',
             'featured'      => 'provider_featured',
+            'categories'    => 'provider_categories',
         ),
         'legacy_field_map'      => array(
             'image'         => 'vendor_image',

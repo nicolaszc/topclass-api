@@ -138,10 +138,40 @@ function mp_providers_format_provider($user, $summary = false) {
         ? (bool) $online_payment_raw
         : ($products_data['service'] !== null);
 
+    $has_offer = function_exists('mp_providers_has_any_offer')
+        ? mp_providers_has_any_offer($user_id, $price, $sale_price, $online_payment)
+        : ($sale_price !== null);
+
     $categories = array();
+    $saved_cats = get_user_meta($user_id, 'provider_categories', true);
+    if (is_array($saved_cats) && !empty($saved_cats)) {
+        $allowed_map = function_exists('mp_providers_get_allowed_category_map')
+            ? mp_providers_get_allowed_category_map()
+            : null;
+        foreach ($saved_cats as $cat_slug) {
+            if (!is_string($cat_slug)) {
+                continue;
+            }
+            $clean_cat = sanitize_title($cat_slug);
+            if ($clean_cat === '') {
+                continue;
+            }
+            if ($allowed_map === null || isset($allowed_map[$clean_cat])) {
+                $categories[] = $clean_cat;
+            }
+        }
+    }
+
     if ($online_payment) {
         $categories[] = $config['service_category_slug'];
     }
+    if ($has_offer) {
+        $categories[] = 'sale';
+    }
+    if (!empty($products_data['content'])) {
+        $categories[] = 'contenido';
+    }
+    $categories = array_values(array_unique($categories));
 
     $raw_phone = (string) mp_providers_get_field('phone', $user_id);
     if (function_exists('mp_site_normalize_phone')) {
@@ -149,10 +179,6 @@ function mp_providers_format_provider($user, $summary = false) {
     } else {
         $phone = (string) preg_replace('/\D+/', '', $raw_phone);
     }
-
-    $has_offer = function_exists('mp_providers_has_any_offer')
-        ? mp_providers_has_any_offer($user_id, $price, $sale_price, $online_payment)
-        : ($sale_price !== null);
 
     $payload = array(
         'id'            => $user_id,
