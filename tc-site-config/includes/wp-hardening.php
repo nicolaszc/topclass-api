@@ -30,12 +30,14 @@ add_filter('wp_check_filetype_and_ext', function ($data, $file, $filename, $mime
 }, 10, 4);
 
 /**
- * Injects the ACF Google Maps API key from wp-config.php (never hardcoded).
+ * Injects the ACF Google Maps API key from Site Config options or wp-config.php (never hardcoded).
  */
 add_filter('acf/fields/google_map/api', function ($api) {
-    $config = mp_site_get_config();
-    if ($config['google_maps_api_key'] !== '') {
-        $api['key'] = $config['google_maps_api_key'];
+    $key = function_exists('mp_site_get_google_maps_api_key')
+        ? mp_site_get_google_maps_api_key()
+        : mp_site_get_config()['google_maps_api_key'];
+    if ($key !== '') {
+        $api['key'] = $key;
     }
     return $api;
 });

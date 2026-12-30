@@ -228,10 +228,38 @@ function mp_site_get_default_options() {
             'formId' => '',
         ),
         'customCss'  => '',
+        'customJs'   => '',
+        'integrations' => array(
+            'gtagId'           => (defined('MP_SITE_ANALYTICS_ID') && trim((string) MP_SITE_ANALYTICS_ID) !== '')
+                ? trim((string) MP_SITE_ANALYTICS_ID)
+                : 'G-GDY39XBR13',
+            'metaPixelId'      => '',
+            'googleMapsApiKey' => '',
+        ),
         'visibility' => array(
             'hiddenSlugs' => array(),
         ),
     );
+}
+
+/**
+ * Sanitizes emergency custom JS injected via Next.js `<Script strategy="afterInteractive">`.
+ * Strips any `<script>` wrapper tags so raw JS runs cleanly without breaking script parsing.
+ */
+function mp_site_sanitize_custom_js($raw) {
+    if (!is_string($raw)) {
+        return '';
+    }
+
+    $js = wp_unslash($raw);
+    $js = preg_replace('/<\/?script\b[^>]*>/i', '', $js);
+    $js = trim((string) $js);
+
+    if (strlen($js) > 65536) {
+        $js = substr($js, 0, 65536);
+    }
+
+    return $js;
 }
 
 /**
@@ -435,8 +463,28 @@ function mp_site_sanitize_options($raw) {
         'formId' => isset($raw_contact['formId']) ? sanitize_text_field(wp_unslash($raw_contact['formId'])) : '',
     );
 
-    // Emergency custom CSS
+    // Emergency custom CSS & JS
     $custom_css = isset($raw['customCss']) ? mp_site_sanitize_custom_css($raw['customCss']) : '';
+    $custom_js  = isset($raw['customJs']) ? mp_site_sanitize_custom_js($raw['customJs']) : '';
+
+    // Built-in script integrations (GA4, Meta Pixel, Google Maps)
+    $raw_int = isset($raw['integrations']) && is_array($raw['integrations']) ? $raw['integrations'] : array();
+    $gtag_raw = isset($raw_int['gtagId']) ? strtoupper(trim((string) wp_unslash($raw_int['gtagId']))) : '';
+    $gtag_id  = ($gtag_raw !== '' && preg_match('/^(G|AW|GT|DC)-[A-Z0-9]{4,20}$/', $gtag_raw)) ? $gtag_raw : '';
+
+    $pixel_raw = isset($raw_int['metaPixelId']) ? (string) wp_unslash($raw_int['metaPixelId']) : '';
+    $pixel_id  = preg_replace('/\D+/', '', $pixel_raw);
+    $pixel_id  = is_string($pixel_id) ? substr($pixel_id, 0, 25) : '';
+
+    $maps_key = isset($raw_int['googleMapsApiKey'])
+        ? sanitize_text_field(trim((string) wp_unslash($raw_int['googleMapsApiKey'])))
+        : '';
+
+    $integrations = array(
+        'gtagId'           => $gtag_id,
+        'metaPixelId'      => $pixel_id,
+        'googleMapsApiKey' => $maps_key,
+    );
 
     // Hidden providers (hard-hidden server-side without deleting data)
     $raw_visibility = isset($raw['visibility']) && is_array($raw['visibility']) ? $raw['visibility'] : array();
@@ -446,13 +494,15 @@ function mp_site_sanitize_options($raw) {
     );
 
     return array(
-        'branding'   => $branding,
-        'typography' => $typography,
-        'animations' => $animations,
-        'theme'      => $theme,
-        'contact'    => $contact,
-        'customCss'  => $custom_css,
-        'visibility' => array(
+        'branding'     => $branding,
+        'typography'   => $typography,
+        'animations'   => $animations,
+        'theme'        => $theme,
+        'contact'      => $contact,
+        'customCss'    => $custom_css,
+        'customJs'     => $custom_js,
+        'integrations' => $integrations,
+        'visibility'   => array(
             'hiddenSlugs' => $hidden_slugs,
         ),
     );
@@ -479,9 +529,11 @@ function mp_site_get_saved_options() {
                 'light' => isset($saved['theme']['light']) && is_array($saved['theme']['light']) ? array_merge($defaults['theme']['light'], $saved['theme']['light']) : $defaults['theme']['light'],
                 'dark'  => isset($saved['theme']['dark']) && is_array($saved['theme']['dark']) ? array_merge($defaults['theme']['dark'], $saved['theme']['dark']) : $defaults['theme']['dark'],
             ),
-            'contact'    => isset($saved['contact']) && is_array($saved['contact']) ? array_merge($defaults['contact'], $saved['contact']) : $defaults['contact'],
-            'customCss'  => isset($saved['customCss']) ? $saved['customCss'] : $defaults['customCss'],
-            'visibility' => isset($saved['visibility']) && is_array($saved['visibility']) ? array_merge($defaults['visibility'], $saved['visibility']) : $defaults['visibility'],
+            'contact'      => isset($saved['contact']) && is_array($saved['contact']) ? array_merge($defaults['contact'], $saved['contact']) : $defaults['contact'],
+            'customCss'    => isset($saved['customCss']) ? $saved['customCss'] : $defaults['customCss'],
+            'customJs'     => isset($saved['customJs']) ? $saved['customJs'] : $defaults['customJs'],
+            'integrations' => isset($saved['integrations']) && is_array($saved['integrations']) ? array_merge($defaults['integrations'], $saved['integrations']) : $defaults['integrations'],
+            'visibility'   => isset($saved['visibility']) && is_array($saved['visibility']) ? array_merge($defaults['visibility'], $saved['visibility']) : $defaults['visibility'],
         ));
     }
 
@@ -543,4 +595,21 @@ function mp_site_is_provider_hidden($user_or_slug) {
     }
 
     return false;
+}
+
+/**
+ * Returns the active Google Maps API key from Site Config options,
+ * falling back to `MP_GOOGLE_MAPS_API_KEY` in wp-config.php.
+ */
+function mp_site_get_google_maps_api_key() {
+    $saved = get_option(MP_SITE_THEME_OPTION_KEY, array());
+    if (is_array($saved) && !empty($saved['integrations']['googleMapsApiKey'])) {
+        $key = trim((string) $saved['integrations']['googleMapsApiKey']);
+        if ($key !== '') {
+            return $key;
+        }
+    }
+
+    $config = mp_site_get_config();
+    return $config['google_maps_api_key'];
 }

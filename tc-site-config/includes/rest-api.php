@@ -36,7 +36,7 @@ function mp_site_rest_get_config() {
             'namespace'   => $config['api_namespace'],
             'url'         => home_url('/'),
             'cdnDomain'   => $config['cloudfront_domain'] !== '' ? $config['cloudfront_domain'] : null,
-            'analyticsId' => $config['analytics_id'] !== '' ? $config['analytics_id'] : null,
+            'analyticsId' => $options['integrations']['gtagId'] !== '' ? $options['integrations']['gtagId'] : null,
         ),
         'branding'   => array(
             'brandText'    => $brand_text,
@@ -50,8 +50,14 @@ function mp_site_rest_get_config() {
         'contact'    => array(
             'formId' => $options['contact']['formId'],
         ),
-        'customCss'  => $options['customCss'],
-        'visibility' => array(
+        'customCss'    => $options['customCss'],
+        'customJs'     => $options['customJs'],
+        'integrations' => array(
+            'gtagId'           => $options['integrations']['gtagId'],
+            'metaPixelId'      => $options['integrations']['metaPixelId'],
+            'googleMapsApiKey' => mp_site_get_google_maps_api_key(),
+        ),
+        'visibility'   => array(
             'hiddenSlugs' => $options['visibility']['hiddenSlugs'],
         ),
     );

@@ -289,7 +289,7 @@ function mp_site_config_render_admin_page() {
             <button type="button" class="mp-cfg-tab-btn" data-tab="typography">Tipografías</button>
             <button type="button" class="mp-cfg-tab-btn" data-tab="animations">Animaciones de Fondo</button>
             <button type="button" class="mp-cfg-tab-btn" data-tab="emergency">
-                Emergencia &amp; CSS<?php if ($hidden_count > 0) : ?><span class="mp-cfg-badge"><?php echo esc_html((string) $hidden_count); ?></span><?php endif; ?>
+                CSS, JS y Hotfix<?php if ($hidden_count > 0) : ?><span class="mp-cfg-badge"><?php echo esc_html((string) $hidden_count); ?></span><?php endif; ?>
             </button>
         </nav>
 
@@ -655,11 +655,11 @@ function mp_site_config_render_admin_page() {
                 </div>
             </div>
 
-            <!-- TAB 6: EMERGENCIA & CSS ADICIONAL -->
+            <!-- TAB 6: CSS, JS Y HOTFIX -->
             <div class="mp-cfg-panel" data-panel="emergency">
                 <div class="mp-cfg-grid">
                     <div class="mp-cfg-card">
-                        <h3>Ocultar / Bloquear Modelos (sin borrar datos)</h3>
+                        <h3>Ocultar / Bloquear Modelos (Hotfix — sin borrar datos)</h3>
                         <p class="description" style="margin-bottom:12px;">
                             Las modelos marcadas se excluyen <strong>desde el servidor</strong> de la API, Home, Hero Banners, Moods, Búsqueda y <code>/modelo/{slug}</code> (devuelve HTTP 404). Sus fotos, datos y cuenta siguen intactos en WordPress.
                         </p>
@@ -719,6 +719,52 @@ function mp_site_config_render_admin_page() {
                     </div>
 
                     <div class="mp-cfg-card">
+                        <h3>Integraciones y Scripts (GA4 / Pixel / Maps)</h3>
+                        <p class="description" style="margin-bottom:12px;">
+                            Configura los IDs de seguimiento y API keys sin recompilar. Los scripts de analítica se cargan con <code>afterInteractive</code> para no bloquear el LCP.
+                        </p>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-gtag-id">Google Analytics / gtag ID</label>
+                            <input
+                                type="text"
+                                id="mp-cfg-gtag-id"
+                                name="mp_cfg[integrations][gtagId]"
+                                value="<?php echo esc_attr($options['integrations']['gtagId']); ?>"
+                                placeholder="G-XXXXXXXXXX"
+                                style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;"
+                            />
+                            <p class="description" style="margin-top:4px;">Default: <code>G-GDY39XBR13</code>. Déjalo vacío para desactivar GA4.</p>
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-pixel-id">Meta / Facebook Pixel ID</label>
+                            <input
+                                type="text"
+                                id="mp-cfg-pixel-id"
+                                name="mp_cfg[integrations][metaPixelId]"
+                                value="<?php echo esc_attr($options['integrations']['metaPixelId']); ?>"
+                                placeholder="123456789012345"
+                                style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;"
+                            />
+                            <p class="description" style="margin-top:4px;">Solo dígitos. Déjalo vacío para no cargar el píxel.</p>
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-maps-key">Google Maps API Key</label>
+                            <input
+                                type="text"
+                                id="mp-cfg-maps-key"
+                                name="mp_cfg[integrations][googleMapsApiKey]"
+                                value="<?php echo esc_attr($options['integrations']['googleMapsApiKey']); ?>"
+                                placeholder="AIza..."
+                                style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;"
+                            />
+                            <p class="description" style="margin-top:4px;">Alimenta de inmediato los mapas ACF del admin/vendor y queda lista en el endpoint para Next.js.</p>
+                        </div>
+                    </div>
+
+                    <div class="mp-cfg-card">
                         <h3>CSS Adicional en &lt;head&gt;</h3>
                         <p class="description" style="margin-bottom:10px;">
                             Se inyecta justo <strong>debajo</strong> de las variables del tema (<code>#site-theme-vars</code>) en <code>&lt;style id="site-custom-css"&gt;</code>. Ideal para ajustes visuales urgentes o destacar una modelo puntual sin recompilar.
@@ -741,6 +787,24 @@ function mp_site_config_render_admin_page() {
                             <code>.mood-{slug}</code> — Círculo y modal visor de moods<br />
                             <code>.banner-{slug}</code> — Slide del hero banner (fondo y captions)<br />
                             <code>.profile-{slug}</code> — Página de perfil <code>/modelo/{slug}</code>
+                        </div>
+                    </div>
+
+                    <div class="mp-cfg-card">
+                        <h3>JS Adicional (afterInteractive)</h3>
+                        <p class="description" style="margin-bottom:10px;">
+                            Se ejecuta de forma no bloqueante (<code>afterInteractive</code>) en <code>&lt;Script id="site-custom-js"&gt;</code>. No incluyas etiquetas <code>&lt;script&gt;</code>; escribe solo el código JS.
+                        </p>
+
+                        <div class="mp-cfg-field">
+                            <textarea
+                                id="mp-cfg-custom-js"
+                                name="mp_cfg[customJs]"
+                                rows="10"
+                                spellcheck="false"
+                                placeholder="// Ejemplo: snippet temporal o evento rápido&#10;// console.log('TopClass ready');"
+                                style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;line-height:1.5;tab-size:2;"
+                            ><?php echo esc_textarea($options['customJs']); ?></textarea>
                         </div>
                     </div>
                 </div>
