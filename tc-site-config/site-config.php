@@ -17,6 +17,7 @@ require_once MP_SITE_CONFIG_PATH . 'includes/config.php';
 require_once MP_SITE_CONFIG_PATH . 'includes/helpers.php';
 require_once MP_SITE_CONFIG_PATH . 'includes/site-options.php';
 require_once MP_SITE_CONFIG_PATH . 'includes/smtp-mailer.php';
+require_once MP_SITE_CONFIG_PATH . 'includes/alerts-reminders.php';
 require_once MP_SITE_CONFIG_PATH . 'includes/wp-hardening.php';
 require_once MP_SITE_CONFIG_PATH . 'includes/rest-api.php';
 require_once MP_SITE_CONFIG_PATH . 'includes/dependencies.php';

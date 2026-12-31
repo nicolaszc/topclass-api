@@ -262,7 +262,67 @@ function mp_site_health_get_report() {
         $register_status($p_status, $plugin_label, $p_detail);
     }
 
-    // 5. Runtime environment.
+    // 5. Push Alert Channels (Telegram / WhatsApp CallMeBot).
+    $alert_cfg = function_exists('mp_site_get_alert_channels_config')
+        ? mp_site_get_alert_channels_config()
+        : array('any_enabled' => false, 'telegram' => array('enabled' => false), 'whatsapp' => array('enabled' => false));
+    $active_channels = array();
+    if (!empty($alert_cfg['telegram']['enabled'])) {
+        $active_channels[] = 'Telegram';
+    }
+    if (!empty($alert_cfg['whatsapp']['enabled'])) {
+        $active_channels[] = 'WhatsApp (CallMeBot)';
+    }
+    if (!empty($active_channels)) {
+        $alert_status = 'ok';
+        $alert_detail = 'Canal(es) activo(s): ' . implode(', ', $active_channels) . '.';
+    } else {
+        $alert_status = 'warning';
+        $alert_detail = 'Sin canales configurados en wp-config.php (MP_ALERT_TELEGRAM_* o MP_ALERT_WHATSAPP_*).';
+    }
+    $svc_rows[] = array(
+        'label'  => 'Alertas al celular (Push)',
+        'status' => $alert_status,
+        'detail' => $alert_detail,
+    );
+    $register_status($alert_status, 'Alertas al celular (Push)', $alert_detail);
+
+    // 6. Service Payment Renewal Reminders.
+    $reminders = function_exists('mp_site_evaluate_payment_reminders') ? mp_site_evaluate_payment_reminders() : array();
+    $overdue   = array();
+    $due_soon  = array();
+    $active_rc = 0;
+    foreach ($reminders as $rem) {
+        if (empty($rem['active'])) {
+            continue;
+        }
+        $active_rc++;
+        if ($rem['state'] === 'overdue') {
+            $overdue[] = $rem['name'];
+        } elseif ($rem['state'] === 'due_soon') {
+            $due_soon[] = $rem['name'];
+        }
+    }
+    if (!empty($overdue)) {
+        $rem_status = 'error';
+        $rem_detail = 'Pago vencido: ' . implode(', ', $overdue) . '.';
+    } elseif (!empty($due_soon)) {
+        $rem_status = 'warning';
+        $rem_detail = 'Próximo a vencer: ' . implode(', ', $due_soon) . '.';
+    } else {
+        $rem_status = 'ok';
+        $rem_detail = $active_rc > 0
+            ? sprintf('%d servicio(s) al día.', $active_rc)
+            : 'Sin recordatorios configurados.';
+    }
+    $svc_rows[] = array(
+        'label'  => 'Pagos y Renovaciones',
+        'status' => $rem_status,
+        'detail' => $rem_detail,
+    );
+    $register_status($rem_status, 'Pagos y Renovaciones', $rem_detail);
+
+    // 7. Runtime environment.
     $php_ok     = version_compare(PHP_VERSION, '8.1.0', '>=');
     $env_status = $php_ok ? 'ok' : 'warning';
     $env_detail = $php_ok

@@ -71,6 +71,55 @@ function mp_site_config_render_admin_page() {
                 'type'    => 'success',
                 'message' => 'Configuración restaurada a los valores por defecto.',
             );
+        } elseif (isset($_POST['mp_site_config_test_alert']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            $res = function_exists('mp_site_send_admin_alert')
+                ? mp_site_send_admin_alert('manual_test', 'Prueba de alerta', 'Conexión de alertas activa desde WP Admin.', 0)
+                : array('ok' => false, 'sent' => array(), 'errors' => array('Módulo de alertas no cargado.'));
+            if (!empty($res['ok'])) {
+                $extra = !empty($res['errors']) ? ' (Errores parciales: ' . implode('; ', $res['errors']) . ')' : '';
+                $notice = array(
+                    'type'    => 'success',
+                    'message' => 'Alerta de prueba enviada por: ' . implode(', ', $res['sent']) . '.' . $extra,
+                );
+            } else {
+                $notice = array(
+                    'type'    => 'error',
+                    'message' => 'No se pudo enviar la alerta: ' . implode('; ', $res['errors']),
+                );
+            }
+        } elseif (isset($_POST['mp_site_config_save_reminders']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            $raw_rems = isset($_POST['mp_reminders']) && is_array($_POST['mp_reminders']) ? $_POST['mp_reminders'] : array();
+            $clean_rems = function_exists('mp_site_sanitize_payment_reminders') ? mp_site_sanitize_payment_reminders($raw_rems) : array();
+            update_option(MP_SITE_REMINDERS_OPTION, $clean_rems, false);
+            $notice = array(
+                'type'    => 'success',
+                'message' => 'Recordatorios de pagos guardados (' . count($clean_rems) . ').',
+            );
+        } elseif (isset($_POST['mp_site_config_mark_reminder_paid']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            $rem_id = sanitize_key((string) $_POST['mp_site_config_mark_reminder_paid']);
+            $rems   = function_exists('mp_site_get_payment_reminders') ? mp_site_get_payment_reminders() : array();
+            $updated_name = '';
+            foreach ($rems as &$rem_row) {
+                if ($rem_row['id'] !== $rem_id) {
+                    continue;
+                }
+                $updated_name = $rem_row['name'];
+                $next_date    = mp_site_advance_reminder_date($rem_row['nextDueDate'], $rem_row['periodicity']);
+                if ($next_date === null) {
+                    $rem_row['active'] = false;
+                } else {
+                    $rem_row['nextDueDate'] = $next_date;
+                }
+                break;
+            }
+            unset($rem_row);
+            update_option(MP_SITE_REMINDERS_OPTION, $rems, false);
+            $notice = array(
+                'type'    => 'success',
+                'message' => $updated_name !== ''
+                    ? 'Servicio "' . $updated_name . '" marcado como pagado y fecha actualizada.'
+                    : 'Recordatorio actualizado.',
+            );
         } elseif (isset($_POST['mp_site_config_clear_mail_error']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
             if (function_exists('mp_site_clear_mail_failure')) {
                 mp_site_clear_mail_failure();
@@ -1005,7 +1054,7 @@ function mp_site_config_render_admin_page() {
                         </table>
                     </div>
 
-                    <div class="mp-cfg-card">
+                    <div class="mp-cfg-card" style="margin-bottom:16px;">
                         <h3>Servicios y Dependencias</h3>
                         <table class="widefat striped">
                             <thead>
@@ -1025,6 +1074,102 @@ function mp_site_config_render_admin_page() {
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
+                    </div>
+
+                    <?php
+                    $alert_cfg = function_exists('mp_site_get_alert_channels_config')
+                        ? mp_site_get_alert_channels_config()
+                        : array('telegram' => array('enabled' => false), 'whatsapp' => array('enabled' => false));
+                    $evaluated_rems = function_exists('mp_site_evaluate_payment_reminders') ? mp_site_evaluate_payment_reminders() : array();
+                    $period_options = function_exists('mp_site_get_reminder_periodicity_options') ? mp_site_get_reminder_periodicity_options() : array();
+                    ?>
+                    <div class="mp-cfg-card" style="margin-bottom:16px;">
+                        <h3>Alertas al celular (Telegram / WhatsApp)</h3>
+                        <p style="margin:0 0 10px;font-size:12px;">
+                            <strong>Telegram:</strong>
+                            <?php echo !empty($alert_cfg['telegram']['enabled']) ? '<span style="color:#166534;font-weight:600;">Activo</span>' : '<span style="color:#646970;">No configurado</span>'; ?>
+                            &nbsp;|&nbsp;
+                            <strong>WhatsApp (CallMeBot):</strong>
+                            <?php echo !empty($alert_cfg['whatsapp']['enabled']) ? '<span style="color:#166534;font-weight:600;">Activo</span>' : '<span style="color:#646970;">No configurado</span>'; ?>
+                        </p>
+                        <p style="margin:0 0 10px;">
+                            <button type="submit" name="mp_site_config_test_alert" value="1" class="button">
+                                Enviar alerta de prueba
+                            </button>
+                        </p>
+                        <p class="description">
+                            Define las credenciales solo en <code>wp-config.php</code> (se disparan automáticamente ante fallos SMTP, reclamos de servicio y pagos próximos a vencer):<br />
+                            Telegram: <code>MP_ALERT_TELEGRAM_BOT_TOKEN</code>, <code>MP_ALERT_TELEGRAM_CHAT_ID</code><br />
+                            WhatsApp CallMeBot: <code>MP_ALERT_WHATSAPP_PHONE</code>, <code>MP_ALERT_WHATSAPP_APIKEY</code>
+                        </p>
+                    </div>
+
+                    <div class="mp-cfg-card">
+                        <h3>Recordatorios de Pagos y Renovaciones</h3>
+                        <p class="description" style="margin-bottom:10px;">
+                            Un cron diario revisa estas fechas y te avisa por correo y push (Telegram/WhatsApp) cuando un servicio esté próximo a vencer o vencido.
+                        </p>
+
+                        <table class="widefat striped" id="mp-cfg-reminders-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:18%;">Servicio</th>
+                                    <th style="width:14%;">Proveedor</th>
+                                    <th style="width:14%;">Próximo pago</th>
+                                    <th style="width:12%;">Periodicidad</th>
+                                    <th style="width:8%;">Avisar (d)</th>
+                                    <th style="width:11%;">Monto ref.</th>
+                                    <th style="width:10%;">Estado</th>
+                                    <th style="width:13%;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mp-cfg-reminders-body">
+                                <?php foreach ($evaluated_rems as $ridx => $rem) : ?>
+                                    <?php
+                                    $rstate = $rem['state'];
+                                    if ($rstate === 'overdue') {
+                                        $rem_badge = '<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;">Vencido</span>';
+                                    } elseif ($rstate === 'due_soon') {
+                                        $rem_badge = '<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">' . esc_html((string) $rem['daysLeft']) . 'd</span>';
+                                    } elseif ($rstate === 'inactive') {
+                                        $rem_badge = '<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;color:#646970;background:#f0f0f1;">Inactivo</span>';
+                                    } else {
+                                        $rem_badge = '<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;background:#dcfce7;color:#166534;border:1px solid #86efac;">' . esc_html((string) $rem['daysLeft']) . 'd</span>';
+                                    }
+                                    ?>
+                                    <tr class="mp-cfg-rem-row">
+                                        <td>
+                                            <input type="hidden" name="mp_reminders[<?php echo esc_attr((string) $ridx); ?>][id]" value="<?php echo esc_attr($rem['id']); ?>" />
+                                            <input type="hidden" name="mp_reminders[<?php echo esc_attr((string) $ridx); ?>][active]" value="<?php echo !empty($rem['active']) ? '1' : '0'; ?>" />
+                                            <input type="text" name="mp_reminders[<?php echo esc_attr((string) $ridx); ?>][name]" value="<?php echo esc_attr($rem['name']); ?>" placeholder="Ej: VPS API" style="width:100%;" />
+                                        </td>
+                                        <td><input type="text" name="mp_reminders[<?php echo esc_attr((string) $ridx); ?>][provider]" value="<?php echo esc_attr($rem['provider']); ?>" placeholder="Ej: DigitalOcean" style="width:100%;" /></td>
+                                        <td><input type="date" name="mp_reminders[<?php echo esc_attr((string) $ridx); ?>][nextDueDate]" value="<?php echo esc_attr($rem['nextDueDate']); ?>" style="width:100%;" /></td>
+                                        <td>
+                                            <select name="mp_reminders[<?php echo esc_attr((string) $ridx); ?>][periodicity]" style="width:100%;">
+                                                <?php foreach ($period_options as $pk => $pl) : ?>
+                                                    <option value="<?php echo esc_attr($pk); ?>" <?php selected($rem['periodicity'], $pk); ?>><?php echo esc_html($pl); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </td>
+                                        <td><input type="number" min="1" max="90" name="mp_reminders[<?php echo esc_attr((string) $ridx); ?>][remindDaysBefore]" value="<?php echo esc_attr((string) $rem['remindDaysBefore']); ?>" style="width:100%;" /></td>
+                                        <td><input type="text" name="mp_reminders[<?php echo esc_attr((string) $ridx); ?>][amount]" value="<?php echo esc_attr($rem['amount']); ?>" placeholder="$15 USD" style="width:100%;" /></td>
+                                        <td><?php echo $rem_badge; ?></td>
+                                        <td style="white-space:nowrap;">
+                                            <?php if (!empty($rem['active'])) : ?>
+                                                <button type="submit" name="mp_site_config_mark_reminder_paid" value="<?php echo esc_attr($rem['id']); ?>" class="button button-small" title="Marcar pagado y avanzar fecha">+1</button>
+                                            <?php endif; ?>
+                                            <button type="button" class="button-link-delete mp-cfg-rem-remove" style="margin-left:4px;border:0;background:none;cursor:pointer;">Quitar</button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+                            <button type="button" class="button" id="mp-cfg-rem-add">+ Agregar servicio</button>
+                            <button type="submit" name="mp_site_config_save_reminders" value="1" class="button button-primary">Guardar recordatorios</button>
+                        </div>
                     </div>
                 <?php endif; ?>
             </div>
@@ -1238,6 +1383,35 @@ function mp_site_config_render_admin_page() {
                     if (row && catBody.querySelectorAll('.mp-cfg-cat-row').length > 1) {
                         row.remove();
                     }
+                }
+            });
+        }
+
+        // Dynamic payment reminders repeater
+        var remBody = document.getElementById('mp-cfg-reminders-body');
+        var remAddBtn = document.getElementById('mp-cfg-rem-add');
+        if (remBody && remAddBtn) {
+            var remIndex = remBody.querySelectorAll('.mp-cfg-rem-row').length;
+            remAddBtn.addEventListener('click', function () {
+                var idx = remIndex++;
+                var tr = document.createElement('tr');
+                tr.className = 'mp-cfg-rem-row';
+                tr.innerHTML =
+                    '<td><input type="hidden" name="mp_reminders[' + idx + '][id]" value="" /><input type="hidden" name="mp_reminders[' + idx + '][active]" value="1" /><input type="text" name="mp_reminders[' + idx + '][name]" placeholder="Ej: Hosting / Dominio" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_reminders[' + idx + '][provider]" placeholder="Ej: Namecheap" style="width:100%;" /></td>' +
+                    '<td><input type="date" name="mp_reminders[' + idx + '][nextDueDate]" style="width:100%;" /></td>' +
+                    '<td><select name="mp_reminders[' + idx + '][periodicity]" style="width:100%;"><option value="monthly">Mensual</option><option value="quarterly">Trimestral</option><option value="semiannual">Semestral</option><option value="annual">Anual</option><option value="once">Único</option></select></td>' +
+                    '<td><input type="number" min="1" max="90" name="mp_reminders[' + idx + '][remindDaysBefore]" value="7" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_reminders[' + idx + '][amount]" placeholder="$15 USD" style="width:100%;" /></td>' +
+                    '<td><span style="font-size:11px;color:#646970;">Nuevo</span></td>' +
+                    '<td><button type="button" class="button-link-delete mp-cfg-rem-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                remBody.appendChild(tr);
+            });
+
+            remBody.addEventListener('click', function (e) {
+                if (e.target && e.target.classList.contains('mp-cfg-rem-remove')) {
+                    var row = e.target.closest('.mp-cfg-rem-row');
+                    if (row) row.remove();
                 }
             });
         }

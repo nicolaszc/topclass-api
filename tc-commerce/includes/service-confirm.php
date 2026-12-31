@@ -474,6 +474,12 @@ function mp_commerce_rest_post_service_confirm($request) {
  * Emails the site admin immediately when either party files a dispute.
  */
 function mp_commerce_send_dispute_admin_alert($order, $role, $note, $has_evidence) {
+    /**
+     * Triggered immediately when either party files a dispute/incident.
+     * Fires before the email check so push alerts (Telegram/WhatsApp) still run if SMTP is down.
+     */
+    do_action('mp_commerce_service_disputed', $order, $role, $note, $has_evidence);
+
     $config = mp_commerce_get_config();
     $to     = $config['admin_alert_email'];
     if ($to === '' || !is_email($to)) {
