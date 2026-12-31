@@ -71,6 +71,22 @@ function mp_site_config_render_admin_page() {
                 'type'    => 'success',
                 'message' => 'Configuración restaurada a los valores por defecto.',
             );
+        } elseif (isset($_POST['mp_site_config_test_email']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            $test_to = isset($_POST['mp_smtp_test_to']) ? sanitize_email((string) wp_unslash($_POST['mp_smtp_test_to'])) : '';
+            $result  = function_exists('mp_site_send_test_email')
+                ? mp_site_send_test_email($test_to)
+                : array('ok' => false, 'error' => 'Módulo SMTP no cargado.');
+            if (!empty($result['ok'])) {
+                $notice = array(
+                    'type'    => 'success',
+                    'message' => 'Correo de prueba enviado correctamente a ' . $test_to . '. Revisa tu bandeja (y spam).',
+                );
+            } else {
+                $notice = array(
+                    'type'    => 'error',
+                    'message' => 'Error al enviar correo de prueba: ' . (string) $result['error'],
+                );
+            }
         } elseif (isset($_POST['mp_site_config_save']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
             $raw       = isset($_POST['mp_cfg']) && is_array($_POST['mp_cfg']) ? $_POST['mp_cfg'] : array();
             $sanitized = mp_site_sanitize_options($raw);
@@ -393,6 +409,52 @@ function mp_site_config_render_admin_page() {
                             <strong>Slug sitio:</strong> <code><?php echo esc_html($base_config['site_slug']); ?></code><br />
                             <strong>Namespace:</strong> <code><?php echo esc_html($base_config['api_namespace']); ?></code><br />
                             <strong>CDN:</strong> <code><?php echo esc_html($base_config['cloudfront_domain'] !== '' ? $base_config['cloudfront_domain'] : 'No definido'); ?></code>
+                        </p>
+                    </div>
+
+                    <?php
+                    $smtp_cfg       = function_exists('mp_site_get_smtp_config') ? mp_site_get_smtp_config() : array('enabled' => false, 'host' => '', 'port' => 465, 'secure' => 'ssl', 'from' => '', 'from_name' => '');
+                    $default_test   = isset($_POST['mp_smtp_test_to']) ? sanitize_email((string) wp_unslash($_POST['mp_smtp_test_to'])) : sanitize_email((string) get_option('admin_email'));
+                    $smtp_badge_css = $smtp_cfg['enabled']
+                        ? 'background:#dcfce7;color:#166534;border:1px solid #86efac;'
+                        : 'background:#fef3c7;color:#92400e;border:1px solid #fcd34d;';
+                    ?>
+                    <div class="mp-cfg-card" style="grid-column: 1 / -1;">
+                        <h3>Correo saliente (SMTP)</h3>
+                        <p style="margin:0 0 10px;">
+                            <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;<?php echo esc_attr($smtp_badge_css); ?>">
+                                <?php echo $smtp_cfg['enabled'] ? 'Activo (SMTP)' : 'Inactivo (usando PHP mail())'; ?>
+                            </span>
+                            <?php if ($smtp_cfg['enabled']) : ?>
+                                <span style="font-size:12px;color:#50575e;margin-left:8px;">
+                                    <code><?php echo esc_html($smtp_cfg['host'] . ':' . $smtp_cfg['port'] . ($smtp_cfg['secure'] !== '' ? ' / ' . $smtp_cfg['secure'] : '')); ?></code>
+                                    <?php if ($smtp_cfg['from'] !== '') : ?>
+                                        · Remitente: <code><?php echo esc_html($smtp_cfg['from']); ?></code>
+                                    <?php endif; ?>
+                                </span>
+                            <?php endif; ?>
+                        </p>
+
+                        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;">
+                            <label for="mp-smtp-test-to" class="screen-reader-text">Correo de prueba</label>
+                            <input
+                                type="email"
+                                id="mp-smtp-test-to"
+                                name="mp_smtp_test_to"
+                                value="<?php echo esc_attr($default_test); ?>"
+                                placeholder="tu@correo.com"
+                                class="regular-text"
+                                style="max-width:300px;"
+                            />
+                            <button type="submit" name="mp_site_config_test_email" value="1" class="button">
+                                Enviar correo de prueba
+                            </button>
+                        </div>
+
+                        <p class="description">
+                            Las credenciales viven solo en <code>wp-config.php</code> (nunca en la base de datos):
+                            <code>MP_SMTP_HOST</code>, <code>MP_SMTP_PORT</code>, <code>MP_SMTP_SECURE</code> (<code>ssl</code>/<code>tls</code>),
+                            <code>MP_SMTP_USER</code>, <code>MP_SMTP_PASS</code>, <code>MP_SMTP_FROM</code> y <code>MP_SMTP_FROM_NAME</code>.
                         </p>
                     </div>
 
