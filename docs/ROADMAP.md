@@ -66,3 +66,11 @@
 - [ ] Replace WooCommerce Product Vendors with native roles, capabilities, and taxonomy (Woo strictly as payment framework).
 - [ ] Consolidate universal Zervicorp `api` + `client` repos (with Capacitor iOS/Android) ready to spin up new projects rapidly.
 - [ ] Optional English translation file (`.po`/`.mo` or ACF i18n) for provider admin labels.
+
+---
+
+## Backlog — Ideas por Madurar
+
+*Ideas y mejoras potenciales que aún no forman parte de un hito definido, registradas para evaluar y priorizar más adelante.*
+
+- [ ] Desarrollar un sistema de mensajería a los vendors.
