@@ -362,6 +362,7 @@ function mp_commerce_record_vb_decision($order, $role, $action, $note = '', $fil
     $role_label = ($role === 'vendor') ? 'Modelo' : 'Cliente';
     if ($new_status === 'confirmed') {
         $order->add_order_note(sprintf('%s dio V°B° al servicio (vía %s).', $role_label, $actor));
+        do_action('mp_commerce_service_confirmed', $order, $role);
     } else {
         $order->add_order_note(sprintf(
             '%s reportó disconformidad/incidencia (vía %s): %s%s',

@@ -58,7 +58,8 @@ jobs:
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-moods-banners \
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-commerce \
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-messaging \
-              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-billing"
+              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-billing \
+              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-payouts"
 
       - name: Sync plugins
         env:
@@ -97,6 +98,7 @@ jobs:
           deploy_plugin "tc-commerce"
           deploy_plugin "tc-messaging"
           deploy_plugin "tc-billing"
+          deploy_plugin "tc-payouts"
 
           echo ""
           echo "DEPLOY DEV COMPLETED."

@@ -108,6 +108,15 @@
 - [ ] Cron diario (`mp_billing_daily_check`): dispara recordatorio y aviso de cuenta vencida sin duplicar envíos.
 - [ ] Permisos granulares (`mp_manage_messaging`, `mp_manage_billing`, `mp_manage_campaigns`) verificados para el futuro rol **Socio / Colaborador**.
 
+### 6. Remesas & Liquidaciones Vendors (`tc-payouts`)
+- [ ] Activación de **`Vendor Payouts`** en `api-dev` y verificación del menú **`Plataforma → Liquidaciones`**.
+- [ ] Sincronización de ventas previas + ingreso automático al libro mayor (`mp_payout_ledger`) ante nuevas órdenes (`mp_commerce_order_paid`).
+- [ ] Retención (*Float*) diferenciada contenido/servicio, proyección 7/15/30 días y transición automática a `eligible` vía cron diario.
+- [ ] Escudo V°B°: servicios esperan confirmación o ventana de gracia; disputa congela el asiento automáticamente.
+- [ ] Datos bancarios multi-país en pestaña **`Pago`** del perfil (cifrados AES-256, alerta admin/email y resguardo antifraude por cambio).
+- [ ] Generación de lote con neteo opcional de deuda `tc-billing`, exportación CSV para pago masivo y marcado como transferido con aviso vía `tc-messaging`.
+- [ ] Capacidad granular `mp_manage_payouts` verificada para el futuro rol **Socio / Colaborador**.
+
 ---
 
 ## Backlog — Ideas por Madurar
