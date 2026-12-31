@@ -988,6 +988,52 @@ function mp_site_config_render_admin_page() {
                             ><?php echo esc_textarea($options['customJs']); ?></textarea>
                         </div>
                     </div>
+
+                    <div class="mp-cfg-card" style="grid-column: 1 / -1;">
+                        <h3>Video Privado y Plantillas de Captions</h3>
+                        <p class="description" style="margin-bottom:12px;">
+                            La clave maestra habilita demos o landings privadas en <code>/ver/{productId}</code> (déjala vacía para permitir solo compradores, creadora o admin). Nunca se expone en el endpoint público.
+                        </p>
+                        <div class="mp-cfg-grid">
+                            <div class="mp-cfg-field">
+                                <label for="mp-cfg-pv-password">Clave de acceso a videos privados / demos</label>
+                                <input
+                                    type="text"
+                                    id="mp-cfg-pv-password"
+                                    name="mp_cfg[privateVideo][accessPassword]"
+                                    value="<?php echo esc_attr($options['privateVideo']['accessPassword']); ?>"
+                                    placeholder="Opcional (ej: demo2026)"
+                                    autocomplete="off"
+                                    style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px;"
+                                />
+                            </div>
+                            <div class="mp-cfg-field">
+                                <label for="mp-cfg-pv-intro">Plantilla Intro (primeros 6s)</label>
+                                <input
+                                    type="text"
+                                    id="mp-cfg-pv-intro"
+                                    name="mp_cfg[privateVideo][introCaptionTemplate]"
+                                    value="<?php echo esc_attr($options['privateVideo']['introCaptionTemplate']); ?>"
+                                    placeholder="{{name}} · Contenido exclusivo"
+                                    style="width:100%;"
+                                />
+                            </div>
+                            <div class="mp-cfg-field">
+                                <label for="mp-cfg-pv-outro">Plantilla Outro (últimos 6s)</label>
+                                <input
+                                    type="text"
+                                    id="mp-cfg-pv-outro"
+                                    name="mp_cfg[privateVideo][outroCaptionTemplate]"
+                                    value="<?php echo esc_attr($options['privateVideo']['outroCaptionTemplate']); ?>"
+                                    placeholder="{{name}} · {{site}}"
+                                    style="width:100%;"
+                                />
+                            </div>
+                        </div>
+                        <p class="description" style="margin-top:6px;">
+                            Variables dinámicas disponibles (se actualizan al instante en todos los videos sin reprocesar AWS): <code>{{name}}</code>, <code>{{title}}</code>, <code>{{site}}</code>.
+                        </p>
+                    </div>
                 </div>
             </div>
 

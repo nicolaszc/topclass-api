@@ -1,6 +1,15 @@
-# Manual de Cortapalos — API WordPress Headless + VPS + AWS
+# Manual Operativo — API WordPress Headless + VPS + AWS
 
 Bloques listos para copiar y pegar (reutilizables para `api-dev`, `api-trans`, `api-girls` y futuros proyectos **Zervicorp**).
+
+---
+
+## Tarjeta de prueba — Mercado Pago (Sandbox)
+
+- **Card:** `5416 7526 0258 2580`
+- **Name:** `APRO`
+- **CVV / CCV:** `123`
+- **RUT (otro):** `123456789`
 
 ---
 

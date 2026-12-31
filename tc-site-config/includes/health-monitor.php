@@ -322,7 +322,24 @@ function mp_site_health_get_report() {
     );
     $register_status($rem_status, 'Pagos y Renovaciones', $rem_detail);
 
-    // 7. Runtime environment.
+    // 7. CloudFront Signed Cookies / Protected Streaming.
+    $cf_key_id   = defined('MP_CF_KEY_PAIR_ID') ? trim((string) MP_CF_KEY_PAIR_ID) : '';
+    $cf_key_path = defined('MP_CF_PRIVATE_KEY_PATH') ? trim((string) MP_CF_PRIVATE_KEY_PATH) : '';
+    if ($cf_key_id !== '' && $cf_key_path !== '' && is_readable($cf_key_path)) {
+        $cf_status = 'ok';
+        $cf_detail = sprintf('Key Pair ID %s y llave privada .pem legible.', $cf_key_id);
+    } else {
+        $cf_status = 'warning';
+        $cf_detail = 'Configura MP_CF_KEY_PAIR_ID y MP_CF_PRIVATE_KEY_PATH (legible) en wp-config.php para firmar cookies HLS.';
+    }
+    $svc_rows[] = array(
+        'label'  => 'Streaming Protegido (CloudFront)',
+        'status' => $cf_status,
+        'detail' => $cf_detail,
+    );
+    $register_status($cf_status, 'Streaming Protegido (CloudFront)', $cf_detail);
+
+    // 8. Runtime environment.
     $php_ok     = version_compare(PHP_VERSION, '8.1.0', '>=');
     $env_status = $php_ok ? 'ok' : 'warning';
     $env_detail = $php_ok

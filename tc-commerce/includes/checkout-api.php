@@ -277,6 +277,16 @@ function mp_commerce_resolve_checkout_item($raw_item) {
             return new WP_Error('invalid_content_product', 'El producto no corresponde a contenido digital.', array('status' => 400));
         }
 
+        // Anti-transfer guard: require processed private video before allowing purchase.
+        $allow_unprocessed = defined('MP_ALLOW_UNPROCESSED_CONTENT') && MP_ALLOW_UNPROCESSED_CONTENT;
+        if (!$allow_unprocessed && function_exists('mp_media_is_product_video_ready') && !mp_media_is_product_video_ready($product_id)) {
+            return new WP_Error(
+                'content_not_ready',
+                'Este contenido aún está procesándose y no está disponible para compra.',
+                array('status' => 400)
+            );
+        }
+
         $unit_price = (int) round((float) $wc_product->get_price());
         if ($unit_price <= 0) {
             return new WP_Error('invalid_content_price', 'El precio del contenido no es válido.', array('status' => 400));
@@ -540,6 +550,22 @@ function mp_commerce_rest_confirm_payment($request) {
         $order->update_meta_data('_mp_mp_status_detail', $raw_status_detail);
     }
     $order->update_meta_data('_mp_paid_at', time());
+
+    // Generate single-use 24h onboarding token for auto-created customers buying paid content.
+    if (
+        $order->get_meta('_mp_has_content', true) === '1'
+        && $order->get_meta('_mp_auto_created_customer', true) === '1'
+        && (string) $order->get_meta('_mp_onboarding_token', true) === ''
+    ) {
+        try {
+            $onboarding_token = bin2hex(random_bytes(24));
+        } catch (Exception $e) {
+            $onboarding_token = wp_generate_password(48, false, false);
+        }
+        $order->update_meta_data('_mp_onboarding_token', $onboarding_token);
+        $order->update_meta_data('_mp_onboarding_expires', time() + DAY_IN_SECONDS);
+    }
+
     $order->save();
 
     $order->payment_complete($payment_id);
@@ -601,18 +627,36 @@ function mp_commerce_rest_order_status($request) {
         );
     }
 
+    $content_ids = function_exists('mp_commerce_get_order_content_product_ids')
+        ? mp_commerce_get_order_content_product_ids($order)
+        : array();
+    $auto_created     = $order->get_meta('_mp_auto_created_customer', true) === '1';
+    $onboarding_token = null;
+    if ($is_paid && $has_content && $auto_created) {
+        $stored_tok = (string) $order->get_meta('_mp_onboarding_token', true);
+        $tok_exp    = (int) $order->get_meta('_mp_onboarding_expires', true);
+        $tok_used   = $order->get_meta('_mp_onboarding_used', true) === '1';
+        if ($stored_tok !== '' && !$tok_used && ($tok_exp === 0 || time() <= $tok_exp)) {
+            $onboarding_token = $stored_tok;
+        }
+    }
+
     $payload = array(
-        'orderId'      => (int) $order->get_id(),
-        'orderNumber'  => (string) $order->get_order_number(),
-        'status'       => $status,
-        'isPaid'       => $is_paid,
-        'total'        => (int) round((float) $order->get_total()),
-        'currency'     => (string) $order->get_currency(),
-        'hasService'   => $has_service,
-        'hasContent'   => $has_content,
-        'providerName' => (string) $order->get_meta('_mp_service_provider_name', true),
-        'serviceLabel' => (string) $order->get_meta('_mp_service_label', true),
-        'items'        => $items,
+        'orderId'             => (int) $order->get_id(),
+        'orderNumber'         => (string) $order->get_order_number(),
+        'status'              => $status,
+        'isPaid'              => $is_paid,
+        'total'               => (int) round((float) $order->get_total()),
+        'currency'            => (string) $order->get_currency(),
+        'hasService'          => $has_service,
+        'hasContent'          => $has_content,
+        'providerName'        => (string) $order->get_meta('_mp_service_provider_name', true),
+        'serviceLabel'        => (string) $order->get_meta('_mp_service_label', true),
+        'customerEmail'       => (string) $order->get_billing_email(),
+        'contentProductIds'   => $content_ids,
+        'autoCreatedCustomer' => $auto_created,
+        'onboardingToken'     => $onboarding_token,
+        'items'               => $items,
     );
 
     if ($has_service && $is_paid && function_exists('mp_commerce_get_confirm_url')) {

@@ -299,6 +299,11 @@ function mp_site_get_default_options() {
         'visibility' => array(
             'hiddenSlugs' => array(),
         ),
+        'privateVideo' => array(
+            'accessPassword'       => '',
+            'introCaptionTemplate' => '{{name}} · Contenido exclusivo',
+            'outroCaptionTemplate' => '{{name}} · {{site}}',
+        ),
     );
 }
 
@@ -553,6 +558,18 @@ function mp_site_sanitize_options($raw) {
         isset($raw_visibility['extraSlugs']) ? $raw_visibility['extraSlugs'] : ''
     );
 
+    // Private video viewer master password & dynamic intro/outro caption templates (never exposed via public REST)
+    $raw_pv = isset($raw['privateVideo']) && is_array($raw['privateVideo']) ? $raw['privateVideo'] : array();
+    $pv_password = isset($raw_pv['accessPassword'])
+        ? trim((string) wp_unslash($raw_pv['accessPassword']))
+        : '';
+    $pv_intro = isset($raw_pv['introCaptionTemplate'])
+        ? sanitize_text_field(trim((string) wp_unslash($raw_pv['introCaptionTemplate'])))
+        : $defaults['privateVideo']['introCaptionTemplate'];
+    $pv_outro = isset($raw_pv['outroCaptionTemplate'])
+        ? sanitize_text_field(trim((string) wp_unslash($raw_pv['outroCaptionTemplate'])))
+        : $defaults['privateVideo']['outroCaptionTemplate'];
+
     return array(
         'branding'     => $branding,
         'typography'   => $typography,
@@ -565,6 +582,11 @@ function mp_site_sanitize_options($raw) {
         'integrations' => $integrations,
         'visibility'   => array(
             'hiddenSlugs' => $hidden_slugs,
+        ),
+        'privateVideo' => array(
+            'accessPassword'       => $pv_password,
+            'introCaptionTemplate' => $pv_intro !== '' ? $pv_intro : $defaults['privateVideo']['introCaptionTemplate'],
+            'outroCaptionTemplate' => $pv_outro !== '' ? $pv_outro : $defaults['privateVideo']['outroCaptionTemplate'],
         ),
     );
 }
@@ -596,6 +618,7 @@ function mp_site_get_saved_options() {
             'customJs'     => isset($saved['customJs']) ? $saved['customJs'] : $defaults['customJs'],
             'integrations' => isset($saved['integrations']) && is_array($saved['integrations']) ? array_merge($defaults['integrations'], $saved['integrations']) : $defaults['integrations'],
             'visibility'   => isset($saved['visibility']) && is_array($saved['visibility']) ? array_merge($defaults['visibility'], $saved['visibility']) : $defaults['visibility'],
+            'privateVideo' => isset($saved['privateVideo']) && is_array($saved['privateVideo']) ? array_merge($defaults['privateVideo'], $saved['privateVideo']) : $defaults['privateVideo'],
         ));
     }
 
@@ -695,4 +718,31 @@ function mp_site_get_categories() {
 
     $cache = mp_site_get_default_categories();
     return $cache;
+}
+
+/**
+ * Server-only helper returning private video access password and dynamic caption templates.
+ * Never expose `accessPassword` in public REST payloads.
+ *
+ * @return array{accessPassword: string, introCaptionTemplate: string, outroCaptionTemplate: string}
+ */
+function mp_site_get_private_video_settings() {
+    $defaults = mp_site_get_default_options()['privateVideo'];
+    $saved    = get_option(MP_SITE_THEME_OPTION_KEY, array());
+    $pv       = (is_array($saved) && isset($saved['privateVideo']) && is_array($saved['privateVideo']))
+        ? $saved['privateVideo']
+        : array();
+
+    $intro = isset($pv['introCaptionTemplate']) && trim((string) $pv['introCaptionTemplate']) !== ''
+        ? trim((string) $pv['introCaptionTemplate'])
+        : $defaults['introCaptionTemplate'];
+    $outro = isset($pv['outroCaptionTemplate']) && trim((string) $pv['outroCaptionTemplate']) !== ''
+        ? trim((string) $pv['outroCaptionTemplate'])
+        : $defaults['outroCaptionTemplate'];
+
+    return array(
+        'accessPassword'       => isset($pv['accessPassword']) ? trim((string) $pv['accessPassword']) : '',
+        'introCaptionTemplate' => $intro,
+        'outroCaptionTemplate' => $outro,
+    );
 }

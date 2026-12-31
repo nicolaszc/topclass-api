@@ -46,6 +46,7 @@ function mp_media_save_video_preview_meta($request) {
 
     update_post_meta($product_id, '_mp_preview_url', $preview_url);
     update_post_meta($product_id, '_mp_video_duration_ms', $duration_ms);
+    update_post_meta($product_id, '_mp_video_ready', '1');
 
     // Temporary backwards compatibility while legacy sites migrate.
     update_post_meta($product_id, '_topclass_preview_url', $preview_url);

@@ -339,6 +339,12 @@ function mp_providers_get_user_products($slug) {
             $duration_ms = absint(get_post_meta($product_id, '_topclass_video_duration_ms', true));
         }
 
+        // Anti-transfer guard: hide content products until their private video is processed.
+        $allow_unprocessed = defined('MP_ALLOW_UNPROCESSED_CONTENT') && MP_ALLOW_UNPROCESSED_CONTENT;
+        if (!$allow_unprocessed && (!$preview_url || $duration_ms < 1)) {
+            continue;
+        }
+
         $thumb_id  = get_post_thumbnail_id($product_id);
         $thumb_url = $thumb_id ? mp_providers_extract_image_url($thumb_id, $config['thumb_size']) : null;
 

@@ -584,3 +584,98 @@ function mp_commerce_send_vb_emails_on_paid($order) {
     $order->save();
 }
 add_action('mp_commerce_order_paid', 'mp_commerce_send_vb_emails_on_paid', 10, 1);
+
+/**
+ * Sends a direct content-access email to the buyer when paid videos are included.
+ * Prefills email (or attaches single-use onboarding token for first-time buyers).
+ *
+ * @param WC_Order $order Paid WooCommerce order.
+ */
+function mp_commerce_send_content_email_on_paid($order) {
+    if (!$order instanceof WC_Order) {
+        return;
+    }
+
+    if ($order->get_meta('_mp_has_content', true) !== '1') {
+        return;
+    }
+
+    if ($order->get_meta('_mp_content_email_sent', true) === '1') {
+        return;
+    }
+
+    $customer_email = sanitize_email((string) $order->get_billing_email());
+    if ($customer_email === '' || !is_email($customer_email)) {
+        return;
+    }
+
+    $content_ids = function_exists('mp_commerce_get_order_content_product_ids')
+        ? mp_commerce_get_order_content_product_ids($order)
+        : array();
+    if (empty($content_ids)) {
+        return;
+    }
+
+    $order_id      = (int) $order->get_id();
+    $order_num     = (string) $order->get_order_number();
+    $origin        = mp_commerce_resolve_origin_url((string) $order->get_meta('_mp_checkout_origin', true));
+    $customer_name = trim((string) $order->get_billing_first_name());
+    $tok           = (string) $order->get_meta('_mp_onboarding_token', true);
+    $tok_used      = $order->get_meta('_mp_onboarding_used', true) === '1';
+    $has_claim     = ($tok !== '' && !$tok_used);
+
+    $items_html = '';
+    foreach ($content_ids as $pid) {
+        $title = html_entity_decode((string) get_the_title($pid), ENT_QUOTES, 'UTF-8');
+        if ($has_claim) {
+            $link = add_query_arg(
+                array(
+                    'claim' => '1',
+                    'order' => $order_id,
+                    'key'   => (string) $order->get_order_key(),
+                    'token' => $tok,
+                    'next'  => '/mi-cuenta/ver/' . $pid,
+                ),
+                $origin . '/mi-cuenta'
+            );
+        } else {
+            $link = add_query_arg(
+                array(
+                    'openAuth' => '1',
+                    'email'    => $customer_email,
+                    'next'     => '/mi-cuenta/ver/' . $pid,
+                ),
+                $origin . '/mi-cuenta/ver/' . $pid
+            );
+        }
+
+        $items_html .= sprintf(
+            '<li style="margin:8px 0;"><strong>%s</strong> — <a href="%s" style="color:#eb0063;font-weight:600;">Ver video</a></li>',
+            esc_html($title),
+            esc_url($link)
+        );
+    }
+
+    $intro_note = $has_claim
+        ? 'Creamos tu cuenta automáticamente. Al abrir cualquiera de los enlaces entrarás directo para definir tu contraseña personal:'
+        : 'Inicia sesión con tu correo (lo dejamos precargado en el enlace) para ver tu contenido de inmediato:';
+
+    $subject = sprintf('Tu contenido está listo – Orden #%s', $order_num);
+    $html    = sprintf(
+        '<div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111;">' .
+        '<h2 style="margin-top:0;">¡Disfruta tu contenido%s!</h2>' .
+        '<p>%s</p>' .
+        '<ul style="padding-left:18px;">%s</ul>' .
+        '<p style="font-size:12px;color:#666;margin-top:24px;">Orden #%s. También puedes acceder en cualquier momento desde el ícono de usuario en el sitio.</p>' .
+        '</div>',
+        $customer_name !== '' ? ', ' . esc_html($customer_name) : '',
+        esc_html($intro_note),
+        $items_html,
+        esc_html($order_num)
+    );
+
+    wp_mail($customer_email, $subject, $html, array('Content-Type: text/html; charset=UTF-8'));
+    $order->update_meta_data('_mp_content_email_sent', '1');
+    $order->save();
+}
+add_action('mp_commerce_order_paid', 'mp_commerce_send_content_email_on_paid', 20, 1);

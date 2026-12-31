@@ -26,7 +26,7 @@ topclass-api/
 ├── docs/
 │   ├── ARCHITECTURE.md              # This document
 │   ├── ROADMAP.md                   # Milestones & backlog
-│   └── MANUAL-CORTAPALOS.md         # Copy-paste VPS / WP / GitHub / AWS runbook
+│   └── MANUAL.md                    # Copy-paste VPS / WP / GitHub / AWS runbook
 ├── tc-site-config/                  # WP Name: "Site Config" (ACTIVE)
 │   ├── site-config.php
 │   └── includes/

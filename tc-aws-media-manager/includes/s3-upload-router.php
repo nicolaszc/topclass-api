@@ -488,6 +488,9 @@ function mp_media_add_video_s3_meta($args, $post_id) {
     }
     if ($product_id && get_post_type($product_id) === 'product') {
         $args['Metadata']['product_id'] = (string) $product_id;
+        if (!empty($args['Key'])) {
+            update_post_meta($product_id, '_mp_video_s3_path', ltrim((string) $args['Key'], '/'));
+        }
     }
 
     $meta   = wp_get_attachment_metadata($post_id);
@@ -505,6 +508,11 @@ function mp_media_add_video_s3_meta($args, $post_id) {
 
     if (empty($width) || empty($height)) {
         return $args;
+    }
+
+    if ($product_id && get_post_type($product_id) === 'product') {
+        update_post_meta($product_id, '_mp_video_width', $width);
+        update_post_meta($product_id, '_mp_video_height', $height);
     }
 
     $orientation  = ($width >= $height) ? 'landscape' : 'portrait';
