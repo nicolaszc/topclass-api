@@ -60,7 +60,8 @@ jobs:
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-messaging \
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-billing \
               /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-payouts \
-              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-campaigns"
+              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-campaigns \
+              /var/www/api-dev.topclassclub.com/html/wp-content/plugins/tc-hub-sync"
 
       - name: Sync plugins
         env:
@@ -101,6 +102,7 @@ jobs:
           deploy_plugin "tc-billing"
           deploy_plugin "tc-payouts"
           deploy_plugin "tc-campaigns"
+          deploy_plugin "tc-hub-sync"
 
           echo ""
           echo "DEPLOY DEV COMPLETED."

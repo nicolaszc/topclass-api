@@ -27,26 +27,37 @@
 - [x] Initial CLI migration test (`3` providers) & live JSON verification of `/providers` and `/providers-media`.
 - [x] Full CLI migration (`27` providers from `trans` → `api-dev`) with WCPV terms (`_wcpv_admin_id`, `_wcpv_active_vendor`, `_wcpv_vendor_approval`, `publish_products`), `user_login` slug cleanup, `post_author`, and `_wcpv_vendor` on attachments (visible in both Admin and provider Media Library).
 - [ ] Review minor gallery vs. private-content video edge cases in `modelo-testing` when enabling private content tests.
-- [ ] Update WP Admin Products view tabs (`views_edit-product`): rename default `All` to `Contenido` showing content-only count (0 when no content exists), while `Published` shows combined content + active managed services count.
-- [ ] *(After live endpoints are validated)* Analyze live REST vs. static JSON per endpoint (freshness for uploads/sales vs. performance), wire `exporter.php` + cron JSON snapshots as emergency failover backups, and add per-endpoint source env vars in Vercel.
-- [ ] Build `comments` endpoint (decide: standalone `tc-comments` plugin vs module) — on-the-fly, paginated, SWR HTTP cache.
+- [x] Update WP Admin Products view tabs (`views_edit-product`): rename default `All` to `Contenido` showing content-only count (0 when no content exists), while `Published` shows combined content + active managed services count.
+- [x] Streamlined WP Admin Product editor (`Contenidos & Servicios`) in `tc-aws-media-manager/includes/product-admin.php` (auto Virtual + Downloadable, 1 slot, Público/Privado selector synced with `is_private_content=1`).
+- [x] Static JSON snapshot exporter (`tc-providers-data/includes/exporter.php`) + automatic failover in `topclass-client` (auto-disables cart/checkout/online purchase buttons while keeping catalog & WhatsApp live).
+- [x] Build `comments` endpoint (`tc-comments`) — on-the-fly, paginated, SWR HTTP cache.
 
 ### Frontend (`topclass-client` → `dev.topclassclub.com`)
 - [x] Bind `dev.topclassclub.com` in Vercel.
 - [x] Multi-domain API resolver (`src/lib/api.ts` → `api-dev` / `api-trans` / `api-girls`).
 - [x] Connect Home (`/`) to live `/wp-json/mp/v1/providers?view=card` with lightweight card payload & LCP/CLS polish.
-- [ ] Consume `site-config` (dynamic logo `brandText + iso + subBrandText`, theme tokens, analytics ID).
-- [ ] Connect Profile (`/modelo/[slug]`) to live `providers`, `providers-media`, and `comments`.
-- [ ] Fix bug and apply enhancement in `HomeTabs.tsx`, plus update `Dock.tsx` *(after Profile & comments)*.
-- [ ] Fix minor mobile hero/header layering detail noted at start of sprint.
+- [x] Consume `site-config` (dynamic logo `brandText + iso + subBrandText`, theme tokens, typography, animations, analytics ID, SEO).
+- [x] Connect Profile (`/modelo/[slug]`) to live `providers`, `providers-media`, and `comments`.
+- [x] Fix bug and apply enhancement in `HomeTabs.tsx`, plus update `Dock.tsx`.
+- [x] Fix minor mobile hero/header layering detail noted at start of sprint.
 
 ---
 
 ## Hito 2 — Payments, Protected Content & Production
 
-- [ ] `tc-payments` (`Payments`) — Mercado Pago integration + webhook endpoint (adapted from `woof.cl`).
+- [x] `tc-commerce` — Mercado Pago checkout + webhook endpoint, customer auth/onboarding & symmetric V°B°/dispute flow.
+- [x] `tc-messaging` — Reusable CPT message templates, hierarchical categories, dispatch logs & anti-duplicate guard.
+- [x] `tc-billing` — Vendor fee billing, extras repeater, recurring installments, single-use deferral + fine, MP webhook & daily cron.
+- [x] `tc-payouts` — Encrypted multi-country bank accounts, float/holding projection, single-V°B° release + dispute freeze, CSV payout batches.
+- [x] `tc-campaigns` — Hidden pending vendor onboarding (`/activar-perfil`), paid opt-in (`/campana-optin`), X API v2 + Telegram channel scheduler, QR generator & 1-to-1 outreach queue.
+- [x] Centralized & per-vendor SEO (`tc-site-config`, `tc-providers-data`, `src/lib/seo.ts`, dynamic `sitemap.ts` / `robots.ts`).
+- [x] Admin Skin + Branded `wp-login.php` + Single-Point Login SSO (`AuthDrawer` → `/wp-login.php?action=mp_sso`, toggle to disable direct `wp-login.php`).
+- [x] Interactive **`Backlog`** tab in `Plataforma → Configuración` with status filter (`TODO` / `DOING` / `DONE`), repeater rows & initial seed.
+- [x] Home tabs minimum content threshold (`layout.homeTabsMinContent` + `stats.contentCount`), smart `RelatedProviders` with freemium **Prioridad Máxima** boost, and circular profile avatar linked to active Moods.
+- [x] Marketing & advertising copy deck in [`docs/MARKETING_COPY.md`](MARKETING_COPY.md).
+- [x] `tc-hub-sync` — Cross-site customer sync (sibling + BuddyPress root) and vendor BuddyPress group sync (cron + manual + Dry-Run mode).
 - [ ] `tc-pricing` (`Dynamic Pricing`) — independent optional module (for `zervired`, disabled on TopClass).
-- [ ] Enable `secure-streaming.php` inside `tc-aws-media-manager` (CloudFront signed cookies, HLS manifests, captions, order access check).
+- [x] Enable `secure-streaming.php` inside `tc-aws-media-manager` (CloudFront signed cookies, HLS manifests, captions, order access check).
 - [ ] Centralize CloudFront `.pem` private key at `/etc/mp-keys/cloudfront-private.pem` (`root:www-data`, `chmod 640`).
 - [ ] Centralize watermark size/position/opacity config into shared Lambda layer or `assets-converter/watermark-config.json`.
 - [ ] Create `api-trans.topclassclub.com` and `api-girls.topclassclub.com` clean WP instances + `deploy-prod.yml` on branch `main`.
@@ -86,6 +97,9 @@
 - [ ] Home: **Moods**, **Hero Banners**, categorías y carga liviana (`?view=card`).
 - [ ] Perfil (`/modelo/[slug]`): galería pública (watermark en modal), contenido privado, comentarios alineados y **Related Providers (7 ítems)**.
 - [ ] SEO automatizado: validar `SEO Global` en `Plataforma → Configuración`, override per-vendor en `Promo / Redes`, `canonical`, JSON-LD, `/sitemap.xml` dinámico (sin `pending`/ocultas) y `/robots.txt` (`noindex` en `dev.*`).
+- [ ] Failover JSON estático: probar `Regenerar snapshots ahora`, `manifest.json` y que al activar `readMode` o simular caída se apaguen carrito/checkout/compra dejando catálogo y WhatsApp vivos.
+- [ ] Umbral de `HomeTabs`, `RelatedProviders` inteligente (con checkbox **Prioridad Máxima** en `Campañas → Audiencia` y cobro opcional freemium) y click en avatar circular del perfil para abrir Moods.
+- [ ] `tc-hub-sync`: validar pantalla `Plataforma → Sync Hub / BP` en modo **Dry-Run** (logs de registro/compra y sync manual de vendors); conectar URLs reales y `MP_HUB_SYNC_SECRET` cuando esté listo el sitio hermano y BuddyPress.
 
 ### 2. Checkout, Contenido Privado & V°B° (`tc-commerce` + `tc-aws-media-manager`)
 - [ ] Compra de contenido privado vía Mercado Pago + creación automática de cuenta y cambio de clave.
@@ -133,11 +147,13 @@
 - [ ] Campaña programada en **X API v2** (y canal Telegram opcional): horarios dinámicos, rotación *Vendor* / *Genérico*, ciclos totales, alerta de fin de campaña y reportería.
 - [ ] Campaña pagada con confirmación booleana (**Sí/No**) vía `/campana-optin` y carga automática al ciclo de `tc-billing`.
 - [ ] Flujo landing **`/activar-perfil`** (aceptación explícita + cambio de clave + desocultamiento inmediato).
+- [ ] CMS **`Campañas → Landing Campaña`** (textos únicos + repeaters de características, planes y tabla comparativa) + ambos modos en `/activar-perfil` y `/por-que-nosotros` (`?user=&password=&slug=` login precargado directo a perfil y `?token=` activación con cambio de clave → campos precargados → ingreso directo SSO).
 
 ---
 
 ## Backlog — Ideas por Madurar
 
-*Ideas y mejoras potenciales que aún no forman parte de un hito definido, registradas para evaluar y priorizar más adelante.*
+*La gestión activa del backlog vive ahora en **`Plataforma → Configuración → Backlog`** (repeater editable con filtro `TODO` / `DOING` / `DONE`, tiempos/fechas estimadas y seed inicial incluyendo el concepto de Takeover Progresivo + Asistente Virtual IA al llegar a ≤3 resultados).*
 
-- [ ] Desarrollar un sistema de mensajería a los vendors.
+- [x] Sistema de mensajería a los vendors (implementado en `tc-messaging` + `tc-campaigns`).
+- [ ] Takeover progresivo de resultados + tabla comparativa + asistente virtual IA (≤3 resultados, con reglas configurables desde admin).

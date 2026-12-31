@@ -311,6 +311,19 @@ function mp_site_get_default_options() {
             'introCaptionTemplate' => '{{name}} · Contenido exclusivo',
             'outroCaptionTemplate' => '{{name}} · {{site}}',
         ),
+        'adminSkin'    => array(
+            'enabled'        => true,
+            'disableWpLogin' => false,
+            'frontendUrl'    => '',
+        ),
+        'layout'       => array(
+            'homeTabsMinContent' => 5,
+        ),
+        'failover'     => array(
+            'readMode'        => 'auto',
+            'snapshotBaseUrl' => '',
+            'autoRegenOnSave' => true,
+        ),
     );
 }
 
@@ -587,6 +600,36 @@ function mp_site_sanitize_options($raw) {
         'keywords'                   => isset($raw_seo['keywords']) ? sanitize_text_field(trim((string) wp_unslash($raw_seo['keywords']))) : '',
     );
 
+    // Admin skin & single-point login settings (never exposed via public REST)
+    $raw_skin = isset($raw['adminSkin']) && is_array($raw['adminSkin']) ? $raw['adminSkin'] : array();
+    $frontend_url_raw = isset($raw_skin['frontendUrl']) ? trim((string) wp_unslash($raw_skin['frontendUrl'])) : '';
+    $frontend_url     = $frontend_url_raw !== '' ? rtrim(esc_url_raw($frontend_url_raw), '/') : '';
+    $admin_skin = array(
+        'enabled'        => !empty($raw_skin['enabled']),
+        'disableWpLogin' => !empty($raw_skin['disableWpLogin']),
+        'frontendUrl'    => $frontend_url,
+    );
+
+    // Home layout thresholds
+    $raw_layout = isset($raw['layout']) && is_array($raw['layout']) ? $raw['layout'] : array();
+    $tabs_min   = isset($raw_layout['homeTabsMinContent']) ? (int) $raw_layout['homeTabsMinContent'] : (int) $defaults['layout']['homeTabsMinContent'];
+    $tabs_min   = max(0, min(500, $tabs_min));
+    $layout     = array(
+        'homeTabsMinContent' => $tabs_min,
+    );
+
+    // Static JSON snapshot failover settings
+    $raw_failover  = isset($raw['failover']) && is_array($raw['failover']) ? $raw['failover'] : array();
+    $read_mode_raw = isset($raw_failover['readMode']) ? strtolower(trim((string) wp_unslash($raw_failover['readMode']))) : 'auto';
+    $read_mode     = ($read_mode_raw === 'static') ? 'static' : 'auto';
+    $snap_base_raw = isset($raw_failover['snapshotBaseUrl']) ? trim((string) wp_unslash($raw_failover['snapshotBaseUrl'])) : '';
+    $snap_base     = $snap_base_raw !== '' ? rtrim(esc_url_raw($snap_base_raw), '/') : '';
+    $failover      = array(
+        'readMode'        => $read_mode,
+        'snapshotBaseUrl' => $snap_base,
+        'autoRegenOnSave' => !empty($raw_failover['autoRegenOnSave']),
+    );
+
     return array(
         'branding'     => $branding,
         'typography'   => $typography,
@@ -606,6 +649,9 @@ function mp_site_sanitize_options($raw) {
             'introCaptionTemplate' => $pv_intro !== '' ? $pv_intro : $defaults['privateVideo']['introCaptionTemplate'],
             'outroCaptionTemplate' => $pv_outro !== '' ? $pv_outro : $defaults['privateVideo']['outroCaptionTemplate'],
         ),
+        'adminSkin'    => $admin_skin,
+        'layout'       => $layout,
+        'failover'     => $failover,
     );
 }
 
@@ -638,6 +684,9 @@ function mp_site_get_saved_options() {
             'visibility'   => isset($saved['visibility']) && is_array($saved['visibility']) ? array_merge($defaults['visibility'], $saved['visibility']) : $defaults['visibility'],
             'seo'          => isset($saved['seo']) && is_array($saved['seo']) ? array_merge($defaults['seo'], $saved['seo']) : $defaults['seo'],
             'privateVideo' => isset($saved['privateVideo']) && is_array($saved['privateVideo']) ? array_merge($defaults['privateVideo'], $saved['privateVideo']) : $defaults['privateVideo'],
+            'adminSkin'    => isset($saved['adminSkin']) && is_array($saved['adminSkin']) ? array_merge($defaults['adminSkin'], $saved['adminSkin']) : $defaults['adminSkin'],
+            'layout'       => isset($saved['layout']) && is_array($saved['layout']) ? array_merge($defaults['layout'], $saved['layout']) : $defaults['layout'],
+            'failover'     => isset($saved['failover']) && is_array($saved['failover']) ? array_merge($defaults['failover'], $saved['failover']) : $defaults['failover'],
         ));
     }
 
@@ -802,4 +851,38 @@ function mp_site_get_private_video_settings() {
         'introCaptionTemplate' => $intro,
         'outroCaptionTemplate' => $outro,
     );
+}
+
+/**
+ * Resolves the public frontend base URL for single-point login redirects and SSO fallbacks.
+ */
+function mp_site_get_frontend_base_url() {
+    $saved = get_option(MP_SITE_THEME_OPTION_KEY, array());
+    if (is_array($saved) && !empty($saved['adminSkin']['frontendUrl'])) {
+        $url = rtrim(esc_url_raw((string) $saved['adminSkin']['frontendUrl']), '/');
+        if ($url !== '') {
+            return $url;
+        }
+    }
+
+    if (defined('MP_FRONTEND_URL') && trim((string) MP_FRONTEND_URL) !== '') {
+        return rtrim(esc_url_raw(trim((string) MP_FRONTEND_URL)), '/');
+    }
+
+    $home = home_url('/');
+    $host = strtolower((string) wp_parse_url($home, PHP_URL_HOST));
+    $scheme = wp_parse_url($home, PHP_URL_SCHEME) ?: 'https';
+
+    if ($host !== '' && strpos($host, 'api-') === 0) {
+        return $scheme . '://' . substr($host, 4);
+    }
+
+    return rtrim($home, '/');
+}
+
+/**
+ * Returns the public frontend login URL (opens AuthDrawer on login mode).
+ */
+function mp_site_get_frontend_login_url() {
+    return mp_site_get_frontend_base_url() . '/?auth=login';
 }

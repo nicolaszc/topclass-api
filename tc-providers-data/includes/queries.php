@@ -195,9 +195,10 @@ function mp_providers_format_provider($user, $summary = false) {
         'onlinePayment' => $online_payment,
         'image'         => $image_url,
         'categories'    => $categories,
-        'featured'      => $featured,
-        'rank'          => $rank,
-        'description'   => '',
+        'featured'        => $featured,
+        'relatedPriority' => (get_user_meta($user_id, '_mp_related_priority', true) === '1'),
+        'rank'            => $rank,
+        'description'     => '',
     );
 
     if ($lat !== null && $lng !== null) {

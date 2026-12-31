@@ -15,6 +15,29 @@ add_action('rest_api_init', function () {
 });
 
 /**
+ * Counts published content-only products (excluding auto-synced managed service products).
+ */
+function mp_site_count_published_content_products() {
+    global $wpdb;
+    if (!$wpdb) {
+        return 0;
+    }
+
+    $sql = "
+        SELECT COUNT(DISTINCT p.ID)
+        FROM {$wpdb->posts} p
+        LEFT JOIN {$wpdb->postmeta} pm
+            ON pm.post_id = p.ID
+           AND pm.meta_key = '_mp_managed_service_product'
+        WHERE p.post_type = 'product'
+          AND p.post_status = 'publish'
+          AND pm.meta_id IS NULL
+    ";
+
+    return (int) $wpdb->get_var($sql);
+}
+
+/**
  * Returns the unified site configuration payload from wp-config constants and native admin options.
  */
 function mp_site_rest_get_config() {
@@ -62,6 +85,16 @@ function mp_site_rest_get_config() {
             'hiddenSlugs' => $options['visibility']['hiddenSlugs'],
         ),
         'seo'          => $options['seo'],
+        'layout'       => array(
+            'homeTabsMinContent' => (int) $options['layout']['homeTabsMinContent'],
+        ),
+        'stats'        => array(
+            'contentCount' => mp_site_count_published_content_products(),
+        ),
+        'failover'     => array(
+            'readMode'        => (string) $options['failover']['readMode'],
+            'snapshotBaseUrl' => (string) $options['failover']['snapshotBaseUrl'],
+        ),
     );
 
     $response = rest_ensure_response($payload);

@@ -313,6 +313,11 @@ function mp_billing_build_template_vars($vendor_id, $cycle) {
         $site_name = 'Plataforma';
     }
 
+    $pay_target = admin_url('profile.php#mp-vendor-billing-card');
+    $pay_sso    = function_exists('mp_site_create_wp_sso_url')
+        ? mp_site_create_wp_sso_url($vendor_id, $pay_target, 72 * HOUR_IN_SECONDS)
+        : $pay_target;
+
     return array(
         'nombre'            => $name,
         'monto_total'       => mp_billing_format_clp($cycle->total_amount),
@@ -320,7 +325,8 @@ function mp_billing_build_template_vars($vendor_id, $cycle) {
         'extras'            => $extras_text,
         'multa'             => mp_billing_format_clp($cycle->late_fee),
         'fecha_vencimiento' => $due_format,
-        'link_pago'         => admin_url('profile.php#mp-vendor-billing-card'),
+        'link_pago'         => $pay_sso,
+        'link_pago_directo' => $pay_sso,
         'link_activacion'   => '',
         'dias_atraso'       => (string) $days_late,
         'sitio'             => $site_name,

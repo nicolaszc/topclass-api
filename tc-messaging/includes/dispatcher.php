@@ -182,6 +182,31 @@ function mp_messaging_send($template_id, $recipient_user_id, $channel, $vars = a
     if (!isset($vars['nombre'])) {
         $vars['nombre'] = $recipient_name;
     }
+    if (!isset($vars['usuario'])) {
+        $vars['usuario'] = (string) $user->user_login;
+    }
+    if (!isset($vars['link_landing_acceso']) && function_exists('mp_site_get_landing_access_url')) {
+        $vars['link_landing_acceso'] = mp_site_get_landing_access_url($user);
+    }
+
+    // Generate single-use 72h SSO links only when the template actually uses them.
+    $raw_tpl_combined = (string) get_post_meta($template_id, '_mp_msg_subject', true)
+        . ' '
+        . (string) get_post_meta($template_id, '_mp_msg_body', true);
+
+    if (!isset($vars['link_panel']) && strpos($raw_tpl_combined, '{{link_panel}}') !== false) {
+        $panel_url          = admin_url('profile.php');
+        $vars['link_panel'] = function_exists('mp_site_create_wp_sso_url')
+            ? mp_site_create_wp_sso_url($user->ID, $panel_url, 72 * HOUR_IN_SECONDS)
+            : $panel_url;
+    }
+
+    if (!isset($vars['link_pago_directo']) && strpos($raw_tpl_combined, '{{link_pago_directo}}') !== false) {
+        $pay_url                   = admin_url('profile.php#mp-vendor-billing-card');
+        $vars['link_pago_directo'] = function_exists('mp_site_create_wp_sso_url')
+            ? mp_site_create_wp_sso_url($user->ID, $pay_url, 72 * HOUR_IN_SECONDS)
+            : $pay_url;
+    }
 
     $rendered = mp_messaging_render_template($template_id, $vars);
     if (!$rendered) {

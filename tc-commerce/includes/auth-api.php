@@ -38,6 +38,13 @@ function mp_commerce_format_user_payload($user) {
     $user_id   = (int) $user->ID;
     $roles     = is_array($user->roles) ? array_values($user->roles) : array();
     $is_admin  = user_can($user, 'manage_options');
+    $is_staff  = !$is_admin && (
+        user_can($user, 'mp_manage_messaging')
+        || user_can($user, 'mp_manage_billing')
+        || user_can($user, 'mp_manage_payouts')
+        || user_can($user, 'mp_manage_campaigns')
+        || user_can($user, 'mp_view_platform_readonly')
+    );
     $vendor_id = absint(get_user_meta($user_id, '_wcpv_active_vendor', true));
     $is_vendor = ($vendor_id > 0 || in_array('wc_product_vendors_admin_vendor', $roles, true));
 
@@ -50,6 +57,13 @@ function mp_commerce_format_user_payload($user) {
         $display = trim((string) $user->display_name);
     }
 
+    $wp_admin_url = null;
+    if ($is_admin || $is_staff) {
+        $wp_admin_url = admin_url();
+    } elseif ($is_vendor) {
+        $wp_admin_url = admin_url('profile.php');
+    }
+
     return array(
         'id'          => $user_id,
         'email'       => (string) $user->user_email,
@@ -60,7 +74,7 @@ function mp_commerce_format_user_payload($user) {
         'roles'       => $roles,
         'isAdmin'     => $is_admin,
         'isVendor'    => $is_vendor,
-        'wpAdminUrl'  => ($is_admin || $is_vendor) ? admin_url() : null,
+        'wpAdminUrl'  => $wp_admin_url,
     );
 }
 
@@ -116,9 +130,16 @@ function mp_commerce_rest_auth_login($request) {
         return new WP_Error('invalid_credentials', 'Correo o contraseña incorrectos.', array('status' => 401));
     }
 
-    return new WP_REST_Response(array(
-        'user' => mp_commerce_format_user_payload($authenticated),
-    ), 200);
+    $user_payload = mp_commerce_format_user_payload($authenticated);
+    $response     = array(
+        'user' => $user_payload,
+    );
+
+    if (!empty($user_payload['wpAdminUrl']) && function_exists('mp_site_create_wp_sso_url')) {
+        $response['wpSsoUrl'] = mp_site_create_wp_sso_url($authenticated->ID, $user_payload['wpAdminUrl']);
+    }
+
+    return new WP_REST_Response($response, 200);
 }
 
 /**
@@ -181,6 +202,8 @@ function mp_commerce_rest_auth_register($request) {
     update_user_meta($user->ID, 'billing_first_name', $first_name);
     update_user_meta($user->ID, 'billing_last_name', $last_name);
     update_user_meta($user->ID, 'billing_email', $email);
+
+    do_action('mp_commerce_customer_registered', $user->ID, 'register_form');
 
     return new WP_REST_Response(array(
         'user' => mp_commerce_format_user_payload($user),

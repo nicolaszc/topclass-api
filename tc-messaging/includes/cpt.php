@@ -60,6 +60,10 @@ function mp_messaging_get_placeholders() {
         '{{comuna}}'            => 'Comuna / sector de la vendor',
         '{{precio}}'            => 'Tarifa base de la vendor',
         '{{hashtags}}'          => 'Hashtags configurados en Promo / Redes',
+        '{{usuario}}'           => 'Usuario de acceso (user_login)',
+        '{{link_panel}}'        => 'Link directo SSO (72h, 1 uso) al perfil en WP Admin',
+        '{{link_pago_directo}}' => 'Link directo SSO (72h, 1 uso) a la pestaña Pago',
+        '{{link_landing_acceso}}' => 'Link a /activar-perfil con usuario y slug precargados',
     );
 
     return apply_filters('mp_messaging_placeholders', $placeholders);

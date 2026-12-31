@@ -18,6 +18,7 @@ require_once MP_MEDIA_PATH . 'includes/image-sizes.php';
 require_once MP_MEDIA_PATH . 'includes/s3-upload-router.php';
 require_once MP_MEDIA_PATH . 'includes/video-preview.php';
 require_once MP_MEDIA_PATH . 'includes/secure-streaming.php';
+require_once MP_MEDIA_PATH . 'includes/product-admin.php';
 
 add_action('admin_enqueue_scripts', function () {
     $script_path = MP_MEDIA_PATH . 'assets/js/s3-upload.js';

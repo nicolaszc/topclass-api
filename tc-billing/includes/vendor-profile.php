@@ -55,7 +55,7 @@ function mp_billing_vendor_admin_notice() {
     }
 
     $cycle = mp_billing_ensure_current_cycle($user->ID);
-    if (!$cycle || !in_array($cycle->status, array('due', 'deferred', 'overdue'), true)) {
+    if (!$cycle || (int) $cycle->total_amount <= 0 || !in_array($cycle->status, array('due', 'deferred', 'overdue'), true)) {
         return;
     }
 
@@ -216,6 +216,11 @@ function mp_billing_render_vendor_profile_card($profile_user) {
             </table>
 
             <?php if (!in_array($cycle->status, array('paid', 'waived'), true) && $is_owner) :
+                if ((int) $cycle->total_amount <= 0) : ?>
+                    <p style="margin:0 0 12px;padding:8px 12px;border-radius:6px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:13px;font-weight:600;">
+                        Sin saldo a pagar este mes ($0 — período marcha blanca).
+                    </p>
+                <?php else :
                 $GLOBALS['mp_billing_footer_forms'] = array(
                     'cycle_id'   => (int) $cycle->id,
                     'can_defer'  => empty($cycle->deferred_at),
@@ -241,6 +246,7 @@ function mp_billing_render_vendor_profile_card($profile_user) {
                 </div>
                 <?php if (!$mp_ready) : ?>
                     <p style="margin:0 0 12px;color:#92400e;font-size:12px;">El botón de pago online se habilitará en breve cuando se configuren las credenciales de Mercado Pago.</p>
+                <?php endif; ?>
                 <?php endif; ?>
             <?php endif; ?>
         <?php else : ?>

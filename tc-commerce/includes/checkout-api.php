@@ -392,6 +392,7 @@ function mp_commerce_rest_create_order($request) {
         if (!is_wp_error($new_user_id) && absint($new_user_id) > 0) {
             $customer_id          = absint($new_user_id);
             $auto_created_account = true;
+            do_action('mp_commerce_customer_registered', $customer_id, 'checkout_auto');
         }
     }
 

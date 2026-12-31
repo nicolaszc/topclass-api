@@ -3,7 +3,20 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
-    console.log('AWS Media Manager: Upload monitor active.');
+    function isPrivateRadioSelected() {
+        const checked = document.querySelector('input[name="mp_s3_upload_mode"]:checked');
+        return Boolean(checked && checked.value === 'private');
+    }
+
+    function setPrivateParam(enabled) {
+        const currentUrl = new URL(window.location.href);
+        if (enabled) {
+            currentUrl.searchParams.set('is_private_content', '1');
+        } else {
+            currentUrl.searchParams.delete('is_private_content');
+        }
+        window.history.replaceState({}, '', currentUrl.toString());
+    }
 
     document.addEventListener('click', function (event) {
         const isDownloadableButton = event.target.closest('.downloadable_files .upload_file_button');
@@ -12,18 +25,16 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        console.log('AWS Media Manager: Private mode enabled for downloadable file.');
-
-        const currentUrl = new URL(window.location.href);
-        currentUrl.searchParams.set('is_private_content', '1');
-        window.history.replaceState({}, '', currentUrl.toString());
+        const checkedRadio = document.querySelector('input[name="mp_s3_upload_mode"]:checked');
+        const wantPrivate = checkedRadio ? checkedRadio.value === 'private' : true;
+        setPrivateParam(wantPrivate);
 
         const activeFrame = window.wp.media.frame;
         if (activeFrame) {
             activeFrame.on('close', function () {
-                const cleanUrl = new URL(window.location.href);
-                cleanUrl.searchParams.delete('is_private_content');
-                window.history.replaceState({}, '', cleanUrl.toString());
+                if (!isPrivateRadioSelected()) {
+                    setPrivateParam(false);
+                }
             });
         }
     });
@@ -31,11 +42,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (window.wp.Uploader && window.wp.Uploader.queue) {
         window.wp.Uploader.queue.on('add', function () {
             setTimeout(function () {
-                const cleanUrl = new URL(window.location.href);
-                if (cleanUrl.searchParams.has('is_private_content')) {
-                    cleanUrl.searchParams.delete('is_private_content');
-                    window.history.replaceState({}, '', cleanUrl.toString());
-                    console.log('AWS Media Manager: Public mode restored.');
+                if (!isPrivateRadioSelected()) {
+                    const cleanUrl = new URL(window.location.href);
+                    if (cleanUrl.searchParams.has('is_private_content')) {
+                        setPrivateParam(false);
+                    }
                 }
             }, 1000);
         });

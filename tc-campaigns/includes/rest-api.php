@@ -31,8 +31,26 @@ function mp_campaigns_register_rest_routes() {
         'callback'            => 'mp_campaigns_rest_outreach_queue',
         'permission_callback' => 'mp_campaigns_verify_secret_permission',
     ));
+
+    register_rest_route($ns, '/campaigns/landing', array(
+        'methods'             => WP_REST_Server::READABLE,
+        'callback'            => 'mp_campaigns_rest_get_landing',
+        'permission_callback' => '__return_true',
+    ));
 }
 add_action('rest_api_init', 'mp_campaigns_register_rest_routes');
+
+/**
+ * GET /wp-json/mp/v1/campaigns/landing
+ */
+function mp_campaigns_rest_get_landing() {
+    $data = function_exists('mp_campaigns_get_landing_content')
+        ? mp_campaigns_get_landing_content(true)
+        : array();
+    $res = new WP_REST_Response($data, 200);
+    $res->header('Cache-Control', 'public, max-age=120');
+    return $res;
+}
 
 /**
  * POST /wp-json/mp/v1/campaigns/invite/validate
@@ -59,6 +77,7 @@ function mp_campaigns_rest_invite_validate($request) {
         'ok'           => true,
         'status'       => $status,
         'name'         => mp_campaigns_get_vendor_display_name($user),
+        'username'     => (string) $user->user_login,
         'email'        => (string) $user->user_email,
         'slug'         => $slug,
         'imageUrl'     => $image ?: null,
@@ -112,12 +131,19 @@ function mp_campaigns_rest_invite_accept($request) {
         );
     }
 
+    $wp_admin_url = admin_url('profile.php');
+    $wp_sso_url   = function_exists('mp_site_create_wp_sso_url')
+        ? mp_site_create_wp_sso_url($user->ID, $wp_admin_url)
+        : $wp_admin_url;
+
     return new WP_REST_Response(array(
         'ok'         => true,
         'name'       => $name,
+        'username'   => (string) $user->user_login,
         'slug'       => mp_campaigns_get_vendor_slug($user),
         'profileUrl' => mp_campaigns_get_vendor_public_url($user),
-        'wpAdminUrl' => admin_url('profile.php'),
+        'wpAdminUrl' => $wp_admin_url,
+        'wpSsoUrl'   => $wp_sso_url,
     ), 200);
 }
 

@@ -172,11 +172,90 @@ function mp_campaigns_handle_bulk_vendors() {
             mp_campaigns_db_unassign_vendor($camp_id, $vid);
         }
         mp_campaigns_admin_redirect('updated', 'vendors', sprintf('%d vendor(s) removidas de la campaña.', count($vendor_ids)), array('filter_campaign' => $camp_id));
+    } elseif ($op === 'enable_related_priority') {
+        $charge_clp = isset($_POST['related_charge_clp']) ? max(0, (int) preg_replace('/\D+/', '', (string) wp_unslash($_POST['related_charge_clp']))) : 0;
+        $billed     = 0;
+        foreach ($vendor_ids as $vid) {
+            update_user_meta($vid, '_mp_related_priority', '1');
+            if ($charge_clp > 0 && function_exists('mp_billing_ensure_current_cycle') && function_exists('mp_billing_decode_extras')) {
+                $cycle = mp_billing_ensure_current_cycle($vid);
+                if ($cycle) {
+                    $extras   = mp_billing_decode_extras($cycle->extras_json);
+                    $extras[] = array(
+                        'category' => 'campana',
+                        'label'    => 'Prioridad máxima en Related Profiles',
+                        'amount'   => $charge_clp,
+                    );
+                    mp_billing_db_update_cycle($cycle->id, array('extras_json' => wp_json_encode($extras)));
+                    mp_billing_recalculate_cycle($cycle->id);
+                    $billed++;
+                }
+            }
+        }
+        if (function_exists('mp_snapshots_schedule_async_regen')) {
+            mp_snapshots_schedule_async_regen();
+        }
+        $msg = sprintf('%d vendor(s) con Prioridad Máxima en Related Profiles.', count($vendor_ids));
+        if ($billed > 0) {
+            $msg .= sprintf(' Se cargó %s en Cobros para %d vendor(s).', mp_campaigns_format_clp($charge_clp), $billed);
+        }
+        mp_campaigns_admin_redirect('updated', 'vendors', $msg);
+    } elseif ($op === 'disable_related_priority') {
+        foreach ($vendor_ids as $vid) {
+            delete_user_meta($vid, '_mp_related_priority');
+        }
+        if (function_exists('mp_snapshots_schedule_async_regen')) {
+            mp_snapshots_schedule_async_regen();
+        }
+        mp_campaigns_admin_redirect('updated', 'vendors', sprintf('Se quitó Prioridad Máxima en Related a %d vendor(s).', count($vendor_ids)));
     }
 
     mp_campaigns_admin_redirect('error', 'vendors', 'Acción masiva inválida.');
 }
 add_action('admin_post_mp_campaigns_bulk_vendors', 'mp_campaigns_handle_bulk_vendors');
+
+/**
+ * Handles 1-click toggle of Related Profiles max priority per vendor (with optional freemium charge).
+ */
+function mp_campaigns_handle_toggle_related() {
+    if (!mp_campaigns_current_user_can()) {
+        wp_die('No tienes permisos.', 403);
+    }
+    $vendor_id = isset($_POST['vendor_id']) ? absint($_POST['vendor_id']) : 0;
+    check_admin_referer('mp_campaigns_toggle_rel_' . $vendor_id, 'mp_rel_nonce');
+
+    $enable     = !empty($_POST['enable']);
+    $charge_clp = isset($_POST['charge_clp']) ? max(0, (int) preg_replace('/\D+/', '', (string) wp_unslash($_POST['charge_clp']))) : 0;
+
+    if ($enable) {
+        update_user_meta($vendor_id, '_mp_related_priority', '1');
+        $msg = 'Prioridad Máxima en Related activada.';
+        if ($charge_clp > 0 && function_exists('mp_billing_ensure_current_cycle') && function_exists('mp_billing_decode_extras')) {
+            $cycle = mp_billing_ensure_current_cycle($vendor_id);
+            if ($cycle) {
+                $extras   = mp_billing_decode_extras($cycle->extras_json);
+                $extras[] = array(
+                    'category' => 'campana',
+                    'label'    => 'Prioridad máxima en Related Profiles',
+                    'amount'   => $charge_clp,
+                );
+                mp_billing_db_update_cycle($cycle->id, array('extras_json' => wp_json_encode($extras)));
+                mp_billing_recalculate_cycle($cycle->id);
+                $msg .= ' Cargo de ' . mp_campaigns_format_clp($charge_clp) . ' agregado a Cobros.';
+            }
+        }
+    } else {
+        delete_user_meta($vendor_id, '_mp_related_priority');
+        $msg = 'Prioridad Máxima en Related desactivada.';
+    }
+
+    if (function_exists('mp_snapshots_schedule_async_regen')) {
+        mp_snapshots_schedule_async_regen();
+    }
+
+    mp_campaigns_admin_redirect('updated', 'vendors', $msg);
+}
+add_action('admin_post_mp_campaigns_toggle_related', 'mp_campaigns_handle_toggle_related');
 
 /**
  * Handles charging an accepted paid campaign opt-in to tc-billing manually.
@@ -286,7 +365,7 @@ function mp_campaigns_render_admin_page() {
 
     $tab      = isset($_GET['tab']) ? sanitize_key((string) $_GET['tab']) : 'campaigns';
     $base_url = admin_url('admin.php?page=mp-campaigns');
-    if (!in_array($tab, array('campaigns', 'vendors', 'outreach', 'reports'), true)) {
+    if (!in_array($tab, array('campaigns', 'vendors', 'outreach', 'reports', 'landing'), true)) {
         $tab = 'campaigns';
     }
     ?>
@@ -300,6 +379,7 @@ function mp_campaigns_render_admin_page() {
             <a href="<?php echo esc_url(add_query_arg('tab', 'vendors', $base_url)); ?>" class="nav-tab <?php echo $tab === 'vendors' ? 'nav-tab-active' : ''; ?>">Audiencia y Vendors</a>
             <a href="<?php echo esc_url(add_query_arg('tab', 'outreach', $base_url)); ?>" class="nav-tab <?php echo $tab === 'outreach' ? 'nav-tab-active' : ''; ?>">Invitaciones (1 a 1)</a>
             <a href="<?php echo esc_url(add_query_arg('tab', 'reports', $base_url)); ?>" class="nav-tab <?php echo $tab === 'reports' ? 'nav-tab-active' : ''; ?>">Reportería</a>
+            <a href="<?php echo esc_url(add_query_arg('tab', 'landing', $base_url)); ?>" class="nav-tab <?php echo $tab === 'landing' ? 'nav-tab-active' : ''; ?>">Landing Campaña</a>
         </h2>
 
         <?php
@@ -309,6 +389,8 @@ function mp_campaigns_render_admin_page() {
             mp_campaigns_render_outreach_tab();
         } elseif ($tab === 'reports') {
             mp_campaigns_render_reports_tab();
+        } elseif ($tab === 'landing') {
+            mp_campaigns_render_landing_tab();
         } else {
             mp_campaigns_render_campaigns_tab();
         }
@@ -572,6 +654,341 @@ function mp_campaigns_render_campaigns_tab() {
 }
 
 /**
+ * Handles saving CMS content for the unified activation & campaign landing.
+ */
+function mp_campaigns_handle_save_landing() {
+    if (!mp_campaigns_current_user_can()) {
+        wp_die('No tienes permisos.', 403);
+    }
+    check_admin_referer('mp_campaigns_save_landing', 'mp_landing_nonce');
+
+    $raw   = isset($_POST['mp_landing']) && is_array($_POST['mp_landing']) ? $_POST['mp_landing'] : array();
+    $clean = mp_campaigns_sanitize_landing_content($raw);
+    update_option(MP_CAMPAIGNS_LANDING_OPTION, $clean, false);
+
+    mp_campaigns_admin_redirect('saved', 'landing', 'Contenido de la landing guardado correctamente.');
+}
+add_action('admin_post_mp_campaigns_save_landing', 'mp_campaigns_handle_save_landing');
+
+/**
+ * Restores default CMS copy for the campaign landing.
+ */
+function mp_campaigns_handle_reset_landing() {
+    if (!mp_campaigns_current_user_can()) {
+        wp_die('No tienes permisos.', 403);
+    }
+    check_admin_referer('mp_campaigns_reset_landing', 'mp_landing_reset_nonce');
+
+    delete_option(MP_CAMPAIGNS_LANDING_OPTION);
+    mp_campaigns_admin_redirect('updated', 'landing', 'Landing restaurada a los textos por defecto.');
+}
+add_action('admin_post_mp_campaigns_reset_landing', 'mp_campaigns_handle_reset_landing');
+
+/**
+ * Tab 5: Editable CMS for the unified activation & "Por qué elegirnos" campaign landing.
+ */
+function mp_campaigns_render_landing_tab() {
+    $data        = mp_campaigns_get_landing_content(false);
+    $icon_opts   = mp_campaigns_get_landing_icon_choices();
+    $preview_url = mp_campaigns_get_frontend_url() . '/activar-perfil';
+    $alt_url     = mp_campaigns_get_frontend_url() . '/por-que-nosotros';
+    $features    = isset($data['features']) && is_array($data['features']) ? array_values($data['features']) : array();
+    $cards       = isset($data['pricingCards']) && is_array($data['pricingCards']) ? array_values($data['pricingCards']) : array();
+    $comp_rows   = isset($data['comparisonRows']) && is_array($data['comparisonRows']) ? array_values($data['comparisonRows']) : array();
+    ?>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <p class="description" style="margin:0;">
+            Edita todos los textos, características, tarjetas de planes y tabla comparativa de la landing unificada. Usa <code>{{sitio}}</code> para insertar automáticamente el nombre de la marca.
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="<?php echo esc_url($preview_url); ?>" target="_blank" rel="noopener" class="button">Ver /activar-perfil</a>
+            <a href="<?php echo esc_url($alt_url); ?>" target="_blank" rel="noopener" class="button">Ver /por-que-nosotros</a>
+        </div>
+    </div>
+
+    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="max-width:1120px;">
+        <input type="hidden" name="action" value="mp_campaigns_save_landing" />
+        <?php wp_nonce_field('mp_campaigns_save_landing', 'mp_landing_nonce'); ?>
+
+        <!-- HERO -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">1. Hero y Formulario de Acceso / Activación</h3>
+            <table class="form-table" style="margin:0;">
+                <tr>
+                    <th scope="row">Título principal</th>
+                    <td><input type="text" name="mp_landing[heroTitle]" value="<?php echo esc_attr($data['heroTitle']); ?>" style="width:100%;" /></td>
+                </tr>
+                <tr>
+                    <th scope="row">Bajada / párrafo</th>
+                    <td><textarea name="mp_landing[heroSubtitle]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroSubtitle']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Botones formulario</th>
+                    <td style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <label>Login (ya sembrada): <input type="text" name="mp_landing[heroCtaLogin]" value="<?php echo esc_attr($data['heroCtaLogin']); ?>" /></label>
+                        <label>Activación (pendiente): <input type="text" name="mp_landing[heroCtaActivate]" value="<?php echo esc_attr($data['heroCtaActivate']); ?>" /></label>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row">Nota cuentas activas</th>
+                    <td><textarea name="mp_landing[heroFormNoteActive]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroFormNoteActive']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Nota activación pendiente</th>
+                    <td><textarea name="mp_landing[heroFormNotePending]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroFormNotePending']); ?></textarea></td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- FEATURES REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">2. Características Principales (Repeater)</h3>
+            <div style="display:grid;grid-template-columns:1fr 1fr 220px;gap:10px;margin-bottom:12px;">
+                <div><label><strong>Título sección</strong><br /><input type="text" name="mp_landing[featuresTitle]" value="<?php echo esc_attr($data['featuresTitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Bajada sección</strong><br /><input type="text" name="mp_landing[featuresSubtitle]" value="<?php echo esc_attr($data['featuresSubtitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Texto botón perfil</strong><br /><input type="text" name="mp_landing[featuresCtaLabel]" value="<?php echo esc_attr($data['featuresCtaLabel']); ?>" style="width:100%;" /></label></div>
+            </div>
+            <table class="widefat striped">
+                <thead>
+                    <tr>
+                        <th style="width:150px;">Ícono</th>
+                        <th style="width:240px;">Título</th>
+                        <th>Descripción</th>
+                        <th style="width:90px;">Ancho 2 col</th>
+                        <th style="width:65px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="mp-land-features-body">
+                    <?php foreach ($features as $i => $f) : ?>
+                        <tr class="mp-land-feat-row">
+                            <td>
+                                <select name="mp_landing[features][<?php echo (int) $i; ?>][icon]" style="width:100%;">
+                                    <?php foreach ($icon_opts as $ik => $il) : ?>
+                                        <option value="<?php echo esc_attr($ik); ?>" <?php selected($f['icon'] ?? 'star', $ik); ?>><?php echo esc_html($il); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </td>
+                            <td><input type="text" name="mp_landing[features][<?php echo (int) $i; ?>][title]" value="<?php echo esc_attr($f['title'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><textarea name="mp_landing[features][<?php echo (int) $i; ?>][description]" rows="2" style="width:100%;"><?php echo esc_textarea($f['description'] ?? ''); ?></textarea></td>
+                            <td style="text-align:center;"><input type="checkbox" name="mp_landing[features][<?php echo (int) $i; ?>][fullWidth]" value="1" <?php checked(!empty($f['fullWidth'])); ?> /></td>
+                            <td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-feat-add">+ Agregar característica</button></p>
+        </div>
+
+        <!-- PRICING CARDS REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">3. Tarjetas de Planes / Comparativa de Precios (Repeater)</h3>
+            <p style="margin:0 0 12px;"><label><strong>Título sección:</strong> <input type="text" name="mp_landing[pricingTitle]" value="<?php echo esc_attr($data['pricingTitle']); ?>" class="regular-text" /></label></p>
+            <div id="mp-land-cards-wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;">
+                <?php foreach ($cards as $ci => $card) : ?>
+                    <div class="mp-land-card-row" style="border:1px solid #dcdcde;border-radius:6px;padding:12px;background:#fcfcfd;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <label><input type="checkbox" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][highlighted]" value="1" <?php checked(!empty($card['highlighted'])); ?> /> <strong>Tarjeta destacada</strong></label>
+                            <button type="button" class="button-link-delete mp-land-remove-card" style="border:0;background:none;cursor:pointer;">Quitar</button>
+                        </div>
+                        <p style="margin:4px 0;"><input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][title]" value="<?php echo esc_attr($card['title'] ?? ''); ?>" placeholder="Título (ej: {{sitio}})" style="width:100%;font-weight:600;" /></p>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 70px;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][price]" value="<?php echo esc_attr($card['price'] ?? ''); ?>" placeholder="Precio" />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][originalPrice]" value="<?php echo esc_attr($card['originalPrice'] ?? ''); ?>" placeholder="Tachado opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][period]" value="<?php echo esc_attr($card['period'] ?? '/mes'); ?>" placeholder="/mes" />
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][promoTitle]" value="<?php echo esc_attr($card['promoTitle'] ?? ''); ?>" placeholder="Título promo opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][promoPrice]" value="<?php echo esc_attr($card['promoPrice'] ?? ''); ?>" placeholder="Precio promo opc." />
+                        </div>
+                        <p style="margin:6px 0 2px;"><small><strong>Bullets (1 por línea):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][bullets]" rows="3" style="width:100%;"><?php echo esc_textarea(implode("\n", is_array($card['bullets'] ?? null) ? $card['bullets'] : array())); ?></textarea>
+                        <p style="margin:6px 0 2px;"><small><strong>Notas al pie (1 por línea):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][footnotes]" rows="2" style="width:100%;"><?php echo esc_textarea(implode("\n", is_array($card['footnotes'] ?? null) ? $card['footnotes'] : array())); ?></textarea>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][ctaLabel]" value="<?php echo esc_attr($card['ctaLabel'] ?? ''); ?>" placeholder="Texto botón opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][ctaUrl]" value="<?php echo esc_attr($card['ctaUrl'] ?? ''); ?>" placeholder="#landing-auth-card" />
+                        </div>
+                        <p style="margin:6px 0 2px;"><small><strong>Datos transferencia (opcional):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][transferInfo]" rows="2" style="width:100%;"><?php echo esc_textarea($card['transferInfo'] ?? ''); ?></textarea>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-card-add">+ Agregar tarjeta</button></p>
+        </div>
+
+        <!-- COMPARISON TABLE REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">4. Tabla Comparativa (Repeater)</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
+                <div><label><strong>Título tabla</strong><br /><input type="text" name="mp_landing[comparisonTitle]" value="<?php echo esc_attr($data['comparisonTitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 1</strong><br /><input type="text" name="mp_landing[colOtherLabel]" value="<?php echo esc_attr($data['colOtherLabel']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 2</strong><br /><input type="text" name="mp_landing[colCompetitorLabel]" value="<?php echo esc_attr($data['colCompetitorLabel']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 3 (nosotros)</strong><br /><input type="text" name="mp_landing[colUsLabel]" value="<?php echo esc_attr($data['colUsLabel']); ?>" style="width:100%;" /></label></div>
+            </div>
+            <table class="widefat striped">
+                <thead>
+                    <tr>
+                        <th>Característica</th>
+                        <th style="width:200px;">Subtítulo opc.</th>
+                        <th style="width:110px;">Badge opc.</th>
+                        <th style="width:90px;">Col 1</th>
+                        <th style="width:90px;">Col 2</th>
+                        <th style="width:90px;">Col 3</th>
+                        <th style="width:60px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="mp-land-comp-body">
+                    <?php foreach ($comp_rows as $ri => $cr) : ?>
+                        <tr class="mp-land-comp-row">
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][label]" value="<?php echo esc_attr($cr['label'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][sublabel]" value="<?php echo esc_attr($cr['sublabel'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][badge]" value="<?php echo esc_attr($cr['badge'] ?? ''); ?>" placeholder="Destacado" style="width:100%;" /></td>
+                            <?php foreach (array('other', 'competitor', 'us') as $ck) : ?>
+                                <td>
+                                    <select name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][<?php echo esc_attr($ck); ?>]" style="width:100%;">
+                                        <option value="yes" <?php selected($cr[$ck] ?? 'no', 'yes'); ?>>Sí</option>
+                                        <option value="partial" <?php selected($cr[$ck] ?? 'no', 'partial'); ?>>Parcial</option>
+                                        <option value="no" <?php selected($cr[$ck] ?? 'no', 'no'); ?>>No</option>
+                                    </select>
+                                </td>
+                            <?php endforeach; ?>
+                            <td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-comp-add">+ Agregar fila comparativa</button></p>
+        </div>
+
+        <!-- FINAL CTA -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">5. CTA Final</h3>
+            <table class="form-table" style="margin:0;">
+                <tr>
+                    <th scope="row">Título final</th>
+                    <td><input type="text" name="mp_landing[finalCtaTitle]" value="<?php echo esc_attr($data['finalCtaTitle']); ?>" style="width:100%;" /></td>
+                </tr>
+                <tr>
+                    <th scope="row">Párrafo final</th>
+                    <td><textarea name="mp_landing[finalCtaSubtitle]" rows="2" style="width:100%;"><?php echo esc_textarea($data['finalCtaSubtitle']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Botón final</th>
+                    <td style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <label>Texto: <input type="text" name="mp_landing[finalCtaButtonLabel]" value="<?php echo esc_attr($data['finalCtaButtonLabel']); ?>" /></label>
+                        <label>Destino: <input type="text" name="mp_landing[finalCtaButtonUrl]" value="<?php echo esc_attr($data['finalCtaButtonUrl']); ?>" placeholder="#landing-auth-card" /></label>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;">
+            <button type="submit" class="button button-primary button-large">Guardar Landing Campaña</button>
+        </div>
+    </form>
+
+    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="max-width:1120px;margin-top:-34px;text-align:right;" onsubmit="return confirm('¿Restaurar todos los textos y tablas de la landing a los valores por defecto?');">
+        <input type="hidden" name="action" value="mp_campaigns_reset_landing" />
+        <?php wp_nonce_field('mp_campaigns_reset_landing', 'mp_landing_reset_nonce'); ?>
+        <button type="submit" class="button button-secondary">Restaurar textos por defecto</button>
+    </form>
+
+    <script>
+    (function(){
+        var iconOptionsHtml = <?php
+        $opt_html = '';
+        foreach ($icon_opts as $ik => $il) {
+            $opt_html .= '<option value="' . esc_attr($ik) . '">' . esc_html($il) . '</option>';
+        }
+        echo wp_json_encode($opt_html);
+        ?>;
+
+        var featBody = document.getElementById('mp-land-features-body');
+        var featAdd = document.getElementById('mp-land-feat-add');
+        var featIdx = featBody ? featBody.querySelectorAll('.mp-land-feat-row').length : 0;
+        if (featBody && featAdd) {
+            featAdd.addEventListener('click', function(){
+                var i = featIdx++;
+                var tr = document.createElement('tr');
+                tr.className = 'mp-land-feat-row';
+                tr.innerHTML =
+                    '<td><select name="mp_landing[features]['+i+'][icon]" style="width:100%;">'+iconOptionsHtml+'</select></td>' +
+                    '<td><input type="text" name="mp_landing[features]['+i+'][title]" style="width:100%;" /></td>' +
+                    '<td><textarea name="mp_landing[features]['+i+'][description]" rows="2" style="width:100%;"></textarea></td>' +
+                    '<td style="text-align:center;"><input type="checkbox" name="mp_landing[features]['+i+'][fullWidth]" value="1" /></td>' +
+                    '<td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                featBody.appendChild(tr);
+            });
+        }
+
+        var compBody = document.getElementById('mp-land-comp-body');
+        var compAdd = document.getElementById('mp-land-comp-add');
+        var compIdx = compBody ? compBody.querySelectorAll('.mp-land-comp-row').length : 0;
+        if (compBody && compAdd) {
+            compAdd.addEventListener('click', function(){
+                var i = compIdx++;
+                var tr = document.createElement('tr');
+                tr.className = 'mp-land-comp-row';
+                var sel = function(k){ return '<td><select name="mp_landing[comparisonRows]['+i+']['+k+']" style="width:100%;"><option value="yes">Sí</option><option value="partial">Parcial</option><option value="no" selected>No</option></select></td>'; };
+                tr.innerHTML =
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][label]" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][sublabel]" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][badge]" placeholder="Destacado" style="width:100%;" /></td>' +
+                    sel('other') + sel('competitor') +
+                    '<td><select name="mp_landing[comparisonRows]['+i+'][us]" style="width:100%;"><option value="yes" selected>Sí</option><option value="partial">Parcial</option><option value="no">No</option></select></td>' +
+                    '<td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                compBody.appendChild(tr);
+            });
+        }
+
+        var cardsWrap = document.getElementById('mp-land-cards-wrap');
+        var cardAdd = document.getElementById('mp-land-card-add');
+        var cardIdx = cardsWrap ? cardsWrap.querySelectorAll('.mp-land-card-row').length : 0;
+        if (cardsWrap && cardAdd) {
+            cardAdd.addEventListener('click', function(){
+                var i = cardIdx++;
+                var div = document.createElement('div');
+                div.className = 'mp-land-card-row';
+                div.style.cssText = 'border:1px solid #dcdcde;border-radius:6px;padding:12px;background:#fcfcfd;';
+                div.innerHTML =
+                    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+                    '<label><input type="checkbox" name="mp_landing[pricingCards]['+i+'][highlighted]" value="1" /> <strong>Tarjeta destacada</strong></label>' +
+                    '<button type="button" class="button-link-delete mp-land-remove-card" style="border:0;background:none;cursor:pointer;">Quitar</button></div>' +
+                    '<p style="margin:4px 0;"><input type="text" name="mp_landing[pricingCards]['+i+'][title]" placeholder="Título" style="width:100%;font-weight:600;" /></p>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr 70px;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][price]" placeholder="Precio" />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][originalPrice]" placeholder="Tachado opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][period]" value="/mes" placeholder="/mes" /></div>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][promoTitle]" placeholder="Título promo opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][promoPrice]" placeholder="Precio promo opc." /></div>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Bullets (1 por línea):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][bullets]" rows="3" style="width:100%;"></textarea>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Notas al pie (1 por línea):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][footnotes]" rows="2" style="width:100%;"></textarea>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][ctaLabel]" placeholder="Texto botón opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][ctaUrl]" placeholder="#landing-auth-card" /></div>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Datos transferencia (opcional):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][transferInfo]" rows="2" style="width:100%;"></textarea>';
+                cardsWrap.appendChild(div);
+            });
+        }
+
+        document.addEventListener('click', function(e){
+            if (e.target && e.target.classList.contains('mp-land-remove')) {
+                var tr = e.target.closest('tr'); if (tr) tr.remove();
+            }
+            if (e.target && e.target.classList.contains('mp-land-remove-card')) {
+                var c = e.target.closest('.mp-land-card-row'); if (c) c.remove();
+            }
+        });
+    })();
+    </script>
+    <?php
+}
+
+/**
  * Tab 2: Vendor audience table with pre-selected checkboxes, onboarding flags, campaign assignment, and paid opt-in billing.
  */
 function mp_campaigns_render_vendors_tab() {
@@ -610,6 +1027,8 @@ function mp_campaigns_render_vendors_tab() {
             <select name="bulk_op">
                 <option value="assign_campaign">Asignar a campaña</option>
                 <option value="unassign_campaign">Quitar de campaña</option>
+                <option value="enable_related_priority">Activar Prioridad Máxima (Related)</option>
+                <option value="disable_related_priority">Quitar Prioridad Máxima (Related)</option>
                 <option value="mark_pending">Marcar como Pendiente (oculta)</option>
                 <option value="mark_active">Marcar como Activa (visible)</option>
             </select>
@@ -619,6 +1038,7 @@ function mp_campaigns_render_vendors_tab() {
                     <option value="<?php echo (int) $c->id; ?>" <?php selected($filter_campaign, (int) $c->id); ?>><?php echo esc_html($c->name); ?></option>
                 <?php endforeach; ?>
             </select>
+            <input type="text" name="related_charge_clp" placeholder="Cargo CLP opcional" style="width:140px;" title="Solo aplica al activar Prioridad Máxima (freemium)" />
             <button type="submit" class="button button-primary">Aplicar a marcadas</button>
             <span style="margin-left:auto;font-size:12px;color:#555;">
                 <a href="#" id="mp-check-all">Marcar todas</a> | <a href="#" id="mp-uncheck-all">Desmarcar todas</a>
@@ -631,6 +1051,7 @@ function mp_campaigns_render_vendors_tab() {
                     <th style="width:32px;"><input type="checkbox" id="mp-toggle-all" checked /></th>
                     <th>Vendor</th>
                     <th style="width:120px;">Visibilidad</th>
+                    <th style="width:165px;">Prioridad Related</th>
                     <th>Campañas / Opt-in</th>
                     <th style="width:120px;">Medios Promo</th>
                     <th style="width:160px;">Link Activación</th>
@@ -650,8 +1071,9 @@ function mp_campaigns_render_vendors_tab() {
                         continue;
                     }
 
-                    $promo  = mp_campaigns_get_vendor_promo($vid);
-                    $invite = mp_campaigns_ensure_invite_token($vid);
+                    $promo        = mp_campaigns_get_vendor_promo($vid);
+                    $invite       = mp_campaigns_ensure_invite_token($vid);
+                    $rel_priority = (get_user_meta($vid, '_mp_related_priority', true) === '1');
                     ?>
                     <tr>
                         <td><input type="checkbox" class="mp-vendor-cb" name="vendor_ids[]" value="<?php echo $vid; ?>" checked /></td>
@@ -664,6 +1086,15 @@ function mp_campaigns_render_vendors_tab() {
                                 <span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;">Pendiente (oculta)</span>
                             <?php else : ?>
                                 <span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534;">Activa</span>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <?php if ($rel_priority) : ?>
+                                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dbeafe;color:#1e40af;margin-bottom:4px;">★ Prioridad Máx.</span><br />
+                                <button type="submit" form="mp-rel-toggle-<?php echo $vid; ?>" class="button button-small">Quitar prioridad</button>
+                            <?php else : ?>
+                                <span style="display:inline-block;font-size:11px;color:#666;margin-bottom:4px;">Normal</span><br />
+                                <button type="submit" form="mp-rel-toggle-<?php echo $vid; ?>" class="button button-small">Activar prioridad</button>
                             <?php endif; ?>
                         </td>
                         <td>
@@ -704,9 +1135,18 @@ function mp_campaigns_render_vendors_tab() {
     </form>
 
     <?php
-    // Standalone charge forms outside bulk form to avoid nesting.
+    // Standalone charge & related-priority toggle forms outside bulk form to avoid nesting.
     foreach ($vendors as $user) {
-        $vid = (int) $user->ID;
+        $vid          = (int) $user->ID;
+        $rel_priority = (get_user_meta($vid, '_mp_related_priority', true) === '1');
+        ?>
+        <form id="mp-rel-toggle-<?php echo $vid; ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:none;">
+            <input type="hidden" name="action" value="mp_campaigns_toggle_related" />
+            <input type="hidden" name="vendor_id" value="<?php echo $vid; ?>" />
+            <input type="hidden" name="enable" value="<?php echo $rel_priority ? '0' : '1'; ?>" />
+            <?php wp_nonce_field('mp_campaigns_toggle_rel_' . $vid, 'mp_rel_nonce'); ?>
+        </form>
+        <?php
         foreach (mp_campaigns_db_get_assignments_for_vendor($vid) as $a) {
             $c = $camp_map[(int) $a->campaign_id] ?? null;
             if ($c && !empty($c->is_paid) && $a->optin_status === 'accepted' && (int) $a->billed_cycle_id < 1) : ?>
@@ -886,5 +1326,675 @@ function mp_campaigns_render_reports_tab() {
             <?php endif; ?>
         </tbody>
     </table>
+    <?php
+}
+
+/**
+ * Handles saving CMS content for the unified activation & campaign landing.
+ */
+function mp_campaigns_handle_save_landing() {
+    if (!mp_campaigns_current_user_can()) {
+        wp_die('No tienes permisos.', 403);
+    }
+    check_admin_referer('mp_campaigns_save_landing', 'mp_landing_nonce');
+
+    $raw   = isset($_POST['mp_landing']) && is_array($_POST['mp_landing']) ? $_POST['mp_landing'] : array();
+    $clean = mp_campaigns_sanitize_landing_content($raw);
+    update_option(MP_CAMPAIGNS_LANDING_OPTION, $clean, false);
+
+    mp_campaigns_admin_redirect('saved', 'landing', 'Contenido de la landing guardado correctamente.');
+}
+add_action('admin_post_mp_campaigns_save_landing', 'mp_campaigns_handle_save_landing');
+
+/**
+ * Restores default CMS copy for the campaign landing.
+ */
+function mp_campaigns_handle_reset_landing() {
+    if (!mp_campaigns_current_user_can()) {
+        wp_die('No tienes permisos.', 403);
+    }
+    check_admin_referer('mp_campaigns_reset_landing', 'mp_landing_reset_nonce');
+
+    delete_option(MP_CAMPAIGNS_LANDING_OPTION);
+    mp_campaigns_admin_redirect('updated', 'landing', 'Landing restaurada a los textos por defecto.');
+}
+add_action('admin_post_mp_campaigns_reset_landing', 'mp_campaigns_handle_reset_landing');
+
+/**
+ * Tab 5: Editable CMS for the unified activation & "Por qué elegirnos" campaign landing.
+ */
+function mp_campaigns_render_landing_tab() {
+    $data        = mp_campaigns_get_landing_content(false);
+    $icon_opts   = mp_campaigns_get_landing_icon_choices();
+    $preview_url = mp_campaigns_get_frontend_url() . '/activar-perfil';
+    $alt_url     = mp_campaigns_get_frontend_url() . '/por-que-nosotros';
+    $features    = isset($data['features']) && is_array($data['features']) ? array_values($data['features']) : array();
+    $cards       = isset($data['pricingCards']) && is_array($data['pricingCards']) ? array_values($data['pricingCards']) : array();
+    $comp_rows   = isset($data['comparisonRows']) && is_array($data['comparisonRows']) ? array_values($data['comparisonRows']) : array();
+    ?>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <p class="description" style="margin:0;">
+            Edita todos los textos, características, tarjetas de planes y tabla comparativa de la landing unificada. Usa <code>{{sitio}}</code> para insertar automáticamente el nombre de la marca. Soporta <code>?user=USUARIO&amp;password=CLAVE&amp;slug=SLUG</code> (ya sembradas) y <code>?token=TOKEN</code> (activación con cambio de clave).
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="<?php echo esc_url($preview_url); ?>" target="_blank" rel="noopener" class="button">Ver /activar-perfil</a>
+            <a href="<?php echo esc_url($alt_url); ?>" target="_blank" rel="noopener" class="button">Ver /por-que-nosotros</a>
+        </div>
+    </div>
+
+    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="max-width:1120px;">
+        <input type="hidden" name="action" value="mp_campaigns_save_landing" />
+        <?php wp_nonce_field('mp_campaigns_save_landing', 'mp_landing_nonce'); ?>
+
+        <!-- HERO -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">1. Hero y Formulario de Acceso / Activación</h3>
+            <table class="form-table" style="margin:0;">
+                <tr>
+                    <th scope="row">Título principal</th>
+                    <td><input type="text" name="mp_landing[heroTitle]" value="<?php echo esc_attr($data['heroTitle']); ?>" style="width:100%;" /></td>
+                </tr>
+                <tr>
+                    <th scope="row">Bajada / párrafo</th>
+                    <td><textarea name="mp_landing[heroSubtitle]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroSubtitle']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Botones formulario</th>
+                    <td style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <label>Login (ya sembrada): <input type="text" name="mp_landing[heroCtaLogin]" value="<?php echo esc_attr($data['heroCtaLogin']); ?>" /></label>
+                        <label>Activación (pendiente): <input type="text" name="mp_landing[heroCtaActivate]" value="<?php echo esc_attr($data['heroCtaActivate']); ?>" /></label>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row">Nota cuentas activas</th>
+                    <td><textarea name="mp_landing[heroFormNoteActive]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroFormNoteActive']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Nota activación pendiente</th>
+                    <td><textarea name="mp_landing[heroFormNotePending]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroFormNotePending']); ?></textarea></td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- FEATURES REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">2. Características Principales (Repeater)</h3>
+            <div style="display:grid;grid-template-columns:1fr 1fr 220px;gap:10px;margin-bottom:12px;">
+                <div><label><strong>Título sección</strong><br /><input type="text" name="mp_landing[featuresTitle]" value="<?php echo esc_attr($data['featuresTitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Bajada sección</strong><br /><input type="text" name="mp_landing[featuresSubtitle]" value="<?php echo esc_attr($data['featuresSubtitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Texto botón perfil</strong><br /><input type="text" name="mp_landing[featuresCtaLabel]" value="<?php echo esc_attr($data['featuresCtaLabel']); ?>" style="width:100%;" /></label></div>
+            </div>
+            <table class="widefat striped">
+                <thead>
+                    <tr>
+                        <th style="width:150px;">Ícono</th>
+                        <th style="width:240px;">Título</th>
+                        <th>Descripción</th>
+                        <th style="width:90px;">Ancho 2 col</th>
+                        <th style="width:65px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="mp-land-features-body">
+                    <?php foreach ($features as $i => $f) : ?>
+                        <tr class="mp-land-feat-row">
+                            <td>
+                                <select name="mp_landing[features][<?php echo (int) $i; ?>][icon]" style="width:100%;">
+                                    <?php foreach ($icon_opts as $ik => $il) : ?>
+                                        <option value="<?php echo esc_attr($ik); ?>" <?php selected($f['icon'] ?? 'star', $ik); ?>><?php echo esc_html($il); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </td>
+                            <td><input type="text" name="mp_landing[features][<?php echo (int) $i; ?>][title]" value="<?php echo esc_attr($f['title'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><textarea name="mp_landing[features][<?php echo (int) $i; ?>][description]" rows="2" style="width:100%;"><?php echo esc_textarea($f['description'] ?? ''); ?></textarea></td>
+                            <td style="text-align:center;"><input type="checkbox" name="mp_landing[features][<?php echo (int) $i; ?>][fullWidth]" value="1" <?php checked(!empty($f['fullWidth'])); ?> /></td>
+                            <td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-feat-add">+ Agregar característica</button></p>
+        </div>
+
+        <!-- PRICING CARDS REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">3. Tarjetas de Planes / Comparativa de Precios (Repeater)</h3>
+            <p style="margin:0 0 12px;"><label><strong>Título sección:</strong> <input type="text" name="mp_landing[pricingTitle]" value="<?php echo esc_attr($data['pricingTitle']); ?>" class="regular-text" /></label></p>
+            <div id="mp-land-cards-wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;">
+                <?php foreach ($cards as $ci => $card) : ?>
+                    <div class="mp-land-card-row" style="border:1px solid #dcdcde;border-radius:6px;padding:12px;background:#fcfcfd;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <label><input type="checkbox" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][highlighted]" value="1" <?php checked(!empty($card['highlighted'])); ?> /> <strong>Tarjeta destacada</strong></label>
+                            <button type="button" class="button-link-delete mp-land-remove-card" style="border:0;background:none;cursor:pointer;">Quitar</button>
+                        </div>
+                        <p style="margin:4px 0;"><input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][title]" value="<?php echo esc_attr($card['title'] ?? ''); ?>" placeholder="Título (ej: {{sitio}})" style="width:100%;font-weight:600;" /></p>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 70px;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][price]" value="<?php echo esc_attr($card['price'] ?? ''); ?>" placeholder="Precio" />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][originalPrice]" value="<?php echo esc_attr($card['originalPrice'] ?? ''); ?>" placeholder="Tachado opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][period]" value="<?php echo esc_attr($card['period'] ?? '/mes'); ?>" placeholder="/mes" />
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][promoTitle]" value="<?php echo esc_attr($card['promoTitle'] ?? ''); ?>" placeholder="Título promo opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][promoPrice]" value="<?php echo esc_attr($card['promoPrice'] ?? ''); ?>" placeholder="Precio promo opc." />
+                        </div>
+                        <p style="margin:6px 0 2px;"><small><strong>Bullets (1 por línea):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][bullets]" rows="3" style="width:100%;"><?php echo esc_textarea(implode("\n", is_array($card['bullets'] ?? null) ? $card['bullets'] : array())); ?></textarea>
+                        <p style="margin:6px 0 2px;"><small><strong>Notas al pie (1 por línea):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][footnotes]" rows="2" style="width:100%;"><?php echo esc_textarea(implode("\n", is_array($card['footnotes'] ?? null) ? $card['footnotes'] : array())); ?></textarea>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][ctaLabel]" value="<?php echo esc_attr($card['ctaLabel'] ?? ''); ?>" placeholder="Texto botón opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][ctaUrl]" value="<?php echo esc_attr($card['ctaUrl'] ?? ''); ?>" placeholder="#landing-auth-card" />
+                        </div>
+                        <p style="margin:6px 0 2px;"><small><strong>Datos transferencia (opcional):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][transferInfo]" rows="2" style="width:100%;"><?php echo esc_textarea($card['transferInfo'] ?? ''); ?></textarea>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-card-add">+ Agregar tarjeta</button></p>
+        </div>
+
+        <!-- COMPARISON TABLE REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">4. Tabla Comparativa (Repeater)</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
+                <div><label><strong>Título tabla</strong><br /><input type="text" name="mp_landing[comparisonTitle]" value="<?php echo esc_attr($data['comparisonTitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 1</strong><br /><input type="text" name="mp_landing[colOtherLabel]" value="<?php echo esc_attr($data['colOtherLabel']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 2</strong><br /><input type="text" name="mp_landing[colCompetitorLabel]" value="<?php echo esc_attr($data['colCompetitorLabel']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 3 (nosotros)</strong><br /><input type="text" name="mp_landing[colUsLabel]" value="<?php echo esc_attr($data['colUsLabel']); ?>" style="width:100%;" /></label></div>
+            </div>
+            <table class="widefat striped">
+                <thead>
+                    <tr>
+                        <th>Característica</th>
+                        <th style="width:200px;">Subtítulo opc.</th>
+                        <th style="width:110px;">Badge opc.</th>
+                        <th style="width:90px;">Col 1</th>
+                        <th style="width:90px;">Col 2</th>
+                        <th style="width:90px;">Col 3</th>
+                        <th style="width:60px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="mp-land-comp-body">
+                    <?php foreach ($comp_rows as $ri => $cr) : ?>
+                        <tr class="mp-land-comp-row">
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][label]" value="<?php echo esc_attr($cr['label'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][sublabel]" value="<?php echo esc_attr($cr['sublabel'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][badge]" value="<?php echo esc_attr($cr['badge'] ?? ''); ?>" placeholder="Destacado" style="width:100%;" /></td>
+                            <?php foreach (array('other', 'competitor', 'us') as $ck) : ?>
+                                <td>
+                                    <select name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][<?php echo esc_attr($ck); ?>]" style="width:100%;">
+                                        <option value="yes" <?php selected($cr[$ck] ?? 'no', 'yes'); ?>>Sí</option>
+                                        <option value="partial" <?php selected($cr[$ck] ?? 'no', 'partial'); ?>>Parcial</option>
+                                        <option value="no" <?php selected($cr[$ck] ?? 'no', 'no'); ?>>No</option>
+                                    </select>
+                                </td>
+                            <?php endforeach; ?>
+                            <td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-comp-add">+ Agregar fila comparativa</button></p>
+        </div>
+
+        <!-- FINAL CTA -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">5. CTA Final</h3>
+            <table class="form-table" style="margin:0;">
+                <tr>
+                    <th scope="row">Título final</th>
+                    <td><input type="text" name="mp_landing[finalCtaTitle]" value="<?php echo esc_attr($data['finalCtaTitle']); ?>" style="width:100%;" /></td>
+                </tr>
+                <tr>
+                    <th scope="row">Párrafo final</th>
+                    <td><textarea name="mp_landing[finalCtaSubtitle]" rows="2" style="width:100%;"><?php echo esc_textarea($data['finalCtaSubtitle']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Botón final</th>
+                    <td style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <label>Texto: <input type="text" name="mp_landing[finalCtaButtonLabel]" value="<?php echo esc_attr($data['finalCtaButtonLabel']); ?>" /></label>
+                        <label>Destino: <input type="text" name="mp_landing[finalCtaButtonUrl]" value="<?php echo esc_attr($data['finalCtaButtonUrl']); ?>" placeholder="#landing-auth-card" /></label>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;">
+            <button type="submit" class="button button-primary button-large">Guardar Landing Campaña</button>
+        </div>
+    </form>
+
+    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="max-width:1120px;margin-top:-34px;text-align:right;" onsubmit="return confirm('¿Restaurar todos los textos y tablas de la landing a los valores por defecto?');">
+        <input type="hidden" name="action" value="mp_campaigns_reset_landing" />
+        <?php wp_nonce_field('mp_campaigns_reset_landing', 'mp_landing_reset_nonce'); ?>
+        <button type="submit" class="button button-secondary">Restaurar textos por defecto</button>
+    </form>
+
+    <script>
+    (function(){
+        var iconOptionsHtml = <?php
+        $opt_html = '';
+        foreach ($icon_opts as $ik => $il) {
+            $opt_html .= '<option value="' . esc_attr($ik) . '">' . esc_html($il) . '</option>';
+        }
+        echo wp_json_encode($opt_html);
+        ?>;
+
+        var featBody = document.getElementById('mp-land-features-body');
+        var featAdd = document.getElementById('mp-land-feat-add');
+        var featIdx = featBody ? featBody.querySelectorAll('.mp-land-feat-row').length : 0;
+        if (featBody && featAdd) {
+            featAdd.addEventListener('click', function(){
+                var i = featIdx++;
+                var tr = document.createElement('tr');
+                tr.className = 'mp-land-feat-row';
+                tr.innerHTML =
+                    '<td><select name="mp_landing[features]['+i+'][icon]" style="width:100%;">'+iconOptionsHtml+'</select></td>' +
+                    '<td><input type="text" name="mp_landing[features]['+i+'][title]" style="width:100%;" /></td>' +
+                    '<td><textarea name="mp_landing[features]['+i+'][description]" rows="2" style="width:100%;"></textarea></td>' +
+                    '<td style="text-align:center;"><input type="checkbox" name="mp_landing[features]['+i+'][fullWidth]" value="1" /></td>' +
+                    '<td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                featBody.appendChild(tr);
+            });
+        }
+
+        var compBody = document.getElementById('mp-land-comp-body');
+        var compAdd = document.getElementById('mp-land-comp-add');
+        var compIdx = compBody ? compBody.querySelectorAll('.mp-land-comp-row').length : 0;
+        if (compBody && compAdd) {
+            compAdd.addEventListener('click', function(){
+                var i = compIdx++;
+                var tr = document.createElement('tr');
+                tr.className = 'mp-land-comp-row';
+                var sel = function(k){ return '<td><select name="mp_landing[comparisonRows]['+i+']['+k+']" style="width:100%;"><option value="yes">Sí</option><option value="partial">Parcial</option><option value="no" selected>No</option></select></td>'; };
+                tr.innerHTML =
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][label]" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][sublabel]" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][badge]" placeholder="Destacado" style="width:100%;" /></td>' +
+                    sel('other') + sel('competitor') +
+                    '<td><select name="mp_landing[comparisonRows]['+i+'][us]" style="width:100%;"><option value="yes" selected>Sí</option><option value="partial">Parcial</option><option value="no">No</option></select></td>' +
+                    '<td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                compBody.appendChild(tr);
+            });
+        }
+
+        var cardsWrap = document.getElementById('mp-land-cards-wrap');
+        var cardAdd = document.getElementById('mp-land-card-add');
+        var cardIdx = cardsWrap ? cardsWrap.querySelectorAll('.mp-land-card-row').length : 0;
+        if (cardsWrap && cardAdd) {
+            cardAdd.addEventListener('click', function(){
+                var i = cardIdx++;
+                var div = document.createElement('div');
+                div.className = 'mp-land-card-row';
+                div.style.cssText = 'border:1px solid #dcdcde;border-radius:6px;padding:12px;background:#fcfcfd;';
+                div.innerHTML =
+                    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+                    '<label><input type="checkbox" name="mp_landing[pricingCards]['+i+'][highlighted]" value="1" /> <strong>Tarjeta destacada</strong></label>' +
+                    '<button type="button" class="button-link-delete mp-land-remove-card" style="border:0;background:none;cursor:pointer;">Quitar</button></div>' +
+                    '<p style="margin:4px 0;"><input type="text" name="mp_landing[pricingCards]['+i+'][title]" placeholder="Título" style="width:100%;font-weight:600;" /></p>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr 70px;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][price]" placeholder="Precio" />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][originalPrice]" placeholder="Tachado opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][period]" value="/mes" placeholder="/mes" /></div>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][promoTitle]" placeholder="Título promo opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][promoPrice]" placeholder="Precio promo opc." /></div>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Bullets (1 por línea):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][bullets]" rows="3" style="width:100%;"></textarea>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Notas al pie (1 por línea):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][footnotes]" rows="2" style="width:100%;"></textarea>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][ctaLabel]" placeholder="Texto botón opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][ctaUrl]" placeholder="#landing-auth-card" /></div>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Datos transferencia (opcional):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][transferInfo]" rows="2" style="width:100%;"></textarea>';
+                cardsWrap.appendChild(div);
+            });
+        }
+
+        document.addEventListener('click', function(e){
+            if (e.target && e.target.classList.contains('mp-land-remove')) {
+                var tr = e.target.closest('tr'); if (tr) tr.remove();
+            }
+            if (e.target && e.target.classList.contains('mp-land-remove-card')) {
+                var c = e.target.closest('.mp-land-card-row'); if (c) c.remove();
+            }
+        });
+    })();
+    </script>
+    <?php
+}
+
+/**
+ * Handles saving CMS content for the unified activation & campaign landing.
+ */
+function mp_campaigns_handle_save_landing() {
+    if (!mp_campaigns_current_user_can()) {
+        wp_die('No tienes permisos.', 403);
+    }
+    check_admin_referer('mp_campaigns_save_landing', 'mp_landing_nonce');
+
+    $raw   = isset($_POST['mp_landing']) && is_array($_POST['mp_landing']) ? $_POST['mp_landing'] : array();
+    $clean = mp_campaigns_sanitize_landing_content($raw);
+    update_option(MP_CAMPAIGNS_LANDING_OPTION, $clean, false);
+
+    mp_campaigns_admin_redirect('saved', 'landing', 'Contenido de la landing guardado correctamente.');
+}
+add_action('admin_post_mp_campaigns_save_landing', 'mp_campaigns_handle_save_landing');
+
+/**
+ * Restores default CMS copy for the campaign landing.
+ */
+function mp_campaigns_handle_reset_landing() {
+    if (!mp_campaigns_current_user_can()) {
+        wp_die('No tienes permisos.', 403);
+    }
+    check_admin_referer('mp_campaigns_reset_landing', 'mp_landing_reset_nonce');
+
+    delete_option(MP_CAMPAIGNS_LANDING_OPTION);
+    mp_campaigns_admin_redirect('updated', 'landing', 'Landing restaurada a los textos por defecto.');
+}
+add_action('admin_post_mp_campaigns_reset_landing', 'mp_campaigns_handle_reset_landing');
+
+/**
+ * Tab 5: Editable CMS for the unified activation & "Por qué elegirnos" campaign landing.
+ */
+function mp_campaigns_render_landing_tab() {
+    $data        = mp_campaigns_get_landing_content(false);
+    $icon_opts   = mp_campaigns_get_landing_icon_choices();
+    $preview_url = mp_campaigns_get_frontend_url() . '/activar-perfil';
+    $alt_url     = mp_campaigns_get_frontend_url() . '/por-que-nosotros';
+    $features    = isset($data['features']) && is_array($data['features']) ? array_values($data['features']) : array();
+    $cards       = isset($data['pricingCards']) && is_array($data['pricingCards']) ? array_values($data['pricingCards']) : array();
+    $comp_rows   = isset($data['comparisonRows']) && is_array($data['comparisonRows']) ? array_values($data['comparisonRows']) : array();
+    ?>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <p class="description" style="margin:0;">
+            Edita todos los textos, características, tarjetas de planes y tabla comparativa de la landing unificada. Usa <code>{{sitio}}</code> para insertar automáticamente el nombre de la marca.
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="<?php echo esc_url($preview_url); ?>" target="_blank" rel="noopener" class="button">Ver /activar-perfil</a>
+            <a href="<?php echo esc_url($alt_url); ?>" target="_blank" rel="noopener" class="button">Ver /por-que-nosotros</a>
+        </div>
+    </div>
+
+    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="max-width:1120px;">
+        <input type="hidden" name="action" value="mp_campaigns_save_landing" />
+        <?php wp_nonce_field('mp_campaigns_save_landing', 'mp_landing_nonce'); ?>
+
+        <!-- HERO -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">1. Hero y Formulario de Acceso / Activación</h3>
+            <table class="form-table" style="margin:0;">
+                <tr>
+                    <th scope="row">Título principal</th>
+                    <td><input type="text" name="mp_landing[heroTitle]" value="<?php echo esc_attr($data['heroTitle']); ?>" style="width:100%;" /></td>
+                </tr>
+                <tr>
+                    <th scope="row">Bajada / párrafo</th>
+                    <td><textarea name="mp_landing[heroSubtitle]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroSubtitle']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Botones formulario</th>
+                    <td style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <label>Login (ya sembrada): <input type="text" name="mp_landing[heroCtaLogin]" value="<?php echo esc_attr($data['heroCtaLogin']); ?>" /></label>
+                        <label>Activación (pendiente): <input type="text" name="mp_landing[heroCtaActivate]" value="<?php echo esc_attr($data['heroCtaActivate']); ?>" /></label>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row">Nota cuentas activas</th>
+                    <td><textarea name="mp_landing[heroFormNoteActive]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroFormNoteActive']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Nota activación pendiente</th>
+                    <td><textarea name="mp_landing[heroFormNotePending]" rows="2" style="width:100%;"><?php echo esc_textarea($data['heroFormNotePending']); ?></textarea></td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- FEATURES REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">2. Características Principales (Repeater)</h3>
+            <div style="display:grid;grid-template-columns:1fr 1fr 220px;gap:10px;margin-bottom:12px;">
+                <div><label><strong>Título sección</strong><br /><input type="text" name="mp_landing[featuresTitle]" value="<?php echo esc_attr($data['featuresTitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Bajada sección</strong><br /><input type="text" name="mp_landing[featuresSubtitle]" value="<?php echo esc_attr($data['featuresSubtitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Texto botón perfil</strong><br /><input type="text" name="mp_landing[featuresCtaLabel]" value="<?php echo esc_attr($data['featuresCtaLabel']); ?>" style="width:100%;" /></label></div>
+            </div>
+            <table class="widefat striped">
+                <thead>
+                    <tr>
+                        <th style="width:150px;">Ícono</th>
+                        <th style="width:240px;">Título</th>
+                        <th>Descripción</th>
+                        <th style="width:90px;">Ancho 2 col</th>
+                        <th style="width:65px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="mp-land-features-body">
+                    <?php foreach ($features as $i => $f) : ?>
+                        <tr class="mp-land-feat-row">
+                            <td>
+                                <select name="mp_landing[features][<?php echo (int) $i; ?>][icon]" style="width:100%;">
+                                    <?php foreach ($icon_opts as $ik => $il) : ?>
+                                        <option value="<?php echo esc_attr($ik); ?>" <?php selected($f['icon'] ?? 'star', $ik); ?>><?php echo esc_html($il); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </td>
+                            <td><input type="text" name="mp_landing[features][<?php echo (int) $i; ?>][title]" value="<?php echo esc_attr($f['title'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><textarea name="mp_landing[features][<?php echo (int) $i; ?>][description]" rows="2" style="width:100%;"><?php echo esc_textarea($f['description'] ?? ''); ?></textarea></td>
+                            <td style="text-align:center;"><input type="checkbox" name="mp_landing[features][<?php echo (int) $i; ?>][fullWidth]" value="1" <?php checked(!empty($f['fullWidth'])); ?> /></td>
+                            <td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-feat-add">+ Agregar característica</button></p>
+        </div>
+
+        <!-- PRICING CARDS REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">3. Tarjetas de Planes / Comparativa de Precios (Repeater)</h3>
+            <p style="margin:0 0 12px;"><label><strong>Título sección:</strong> <input type="text" name="mp_landing[pricingTitle]" value="<?php echo esc_attr($data['pricingTitle']); ?>" class="regular-text" /></label></p>
+            <div id="mp-land-cards-wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;">
+                <?php foreach ($cards as $ci => $card) : ?>
+                    <div class="mp-land-card-row" style="border:1px solid #dcdcde;border-radius:6px;padding:12px;background:#fcfcfd;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <label><input type="checkbox" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][highlighted]" value="1" <?php checked(!empty($card['highlighted'])); ?> /> <strong>Tarjeta destacada</strong></label>
+                            <button type="button" class="button-link-delete mp-land-remove-card" style="border:0;background:none;cursor:pointer;">Quitar</button>
+                        </div>
+                        <p style="margin:4px 0;"><input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][title]" value="<?php echo esc_attr($card['title'] ?? ''); ?>" placeholder="Título (ej: {{sitio}})" style="width:100%;font-weight:600;" /></p>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 70px;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][price]" value="<?php echo esc_attr($card['price'] ?? ''); ?>" placeholder="Precio" />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][originalPrice]" value="<?php echo esc_attr($card['originalPrice'] ?? ''); ?>" placeholder="Tachado opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][period]" value="<?php echo esc_attr($card['period'] ?? '/mes'); ?>" placeholder="/mes" />
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][promoTitle]" value="<?php echo esc_attr($card['promoTitle'] ?? ''); ?>" placeholder="Título promo opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][promoPrice]" value="<?php echo esc_attr($card['promoPrice'] ?? ''); ?>" placeholder="Precio promo opc." />
+                        </div>
+                        <p style="margin:6px 0 2px;"><small><strong>Bullets (1 por línea):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][bullets]" rows="3" style="width:100%;"><?php echo esc_textarea(implode("\n", is_array($card['bullets'] ?? null) ? $card['bullets'] : array())); ?></textarea>
+                        <p style="margin:6px 0 2px;"><small><strong>Notas al pie (1 por línea):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][footnotes]" rows="2" style="width:100%;"><?php echo esc_textarea(implode("\n", is_array($card['footnotes'] ?? null) ? $card['footnotes'] : array())); ?></textarea>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][ctaLabel]" value="<?php echo esc_attr($card['ctaLabel'] ?? ''); ?>" placeholder="Texto botón opc." />
+                            <input type="text" name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][ctaUrl]" value="<?php echo esc_attr($card['ctaUrl'] ?? ''); ?>" placeholder="#landing-auth-card" />
+                        </div>
+                        <p style="margin:6px 0 2px;"><small><strong>Datos transferencia (opcional):</strong></small></p>
+                        <textarea name="mp_landing[pricingCards][<?php echo (int) $ci; ?>][transferInfo]" rows="2" style="width:100%;"><?php echo esc_textarea($card['transferInfo'] ?? ''); ?></textarea>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-card-add">+ Agregar tarjeta</button></p>
+        </div>
+
+        <!-- COMPARISON TABLE REPEATER -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">4. Tabla Comparativa (Repeater)</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
+                <div><label><strong>Título tabla</strong><br /><input type="text" name="mp_landing[comparisonTitle]" value="<?php echo esc_attr($data['comparisonTitle']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 1</strong><br /><input type="text" name="mp_landing[colOtherLabel]" value="<?php echo esc_attr($data['colOtherLabel']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 2</strong><br /><input type="text" name="mp_landing[colCompetitorLabel]" value="<?php echo esc_attr($data['colCompetitorLabel']); ?>" style="width:100%;" /></label></div>
+                <div><label><strong>Columna 3 (nosotros)</strong><br /><input type="text" name="mp_landing[colUsLabel]" value="<?php echo esc_attr($data['colUsLabel']); ?>" style="width:100%;" /></label></div>
+            </div>
+            <table class="widefat striped">
+                <thead>
+                    <tr>
+                        <th>Característica</th>
+                        <th style="width:200px;">Subtítulo opc.</th>
+                        <th style="width:110px;">Badge opc.</th>
+                        <th style="width:90px;">Col 1</th>
+                        <th style="width:90px;">Col 2</th>
+                        <th style="width:90px;">Col 3</th>
+                        <th style="width:60px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="mp-land-comp-body">
+                    <?php foreach ($comp_rows as $ri => $cr) : ?>
+                        <tr class="mp-land-comp-row">
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][label]" value="<?php echo esc_attr($cr['label'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][sublabel]" value="<?php echo esc_attr($cr['sublabel'] ?? ''); ?>" style="width:100%;" /></td>
+                            <td><input type="text" name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][badge]" value="<?php echo esc_attr($cr['badge'] ?? ''); ?>" placeholder="Destacado" style="width:100%;" /></td>
+                            <?php foreach (array('other', 'competitor', 'us') as $ck) : ?>
+                                <td>
+                                    <select name="mp_landing[comparisonRows][<?php echo (int) $ri; ?>][<?php echo esc_attr($ck); ?>]" style="width:100%;">
+                                        <option value="yes" <?php selected($cr[$ck] ?? 'no', 'yes'); ?>>Sí</option>
+                                        <option value="partial" <?php selected($cr[$ck] ?? 'no', 'partial'); ?>>Parcial</option>
+                                        <option value="no" <?php selected($cr[$ck] ?? 'no', 'no'); ?>>No</option>
+                                    </select>
+                                </td>
+                            <?php endforeach; ?>
+                            <td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <p style="margin:10px 0 0;"><button type="button" class="button" id="mp-land-comp-add">+ Agregar fila comparativa</button></p>
+        </div>
+
+        <!-- FINAL CTA -->
+        <div style="background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:16px;margin-bottom:16px;">
+            <h3 style="margin:0 0 12px;">5. CTA Final</h3>
+            <table class="form-table" style="margin:0;">
+                <tr>
+                    <th scope="row">Título final</th>
+                    <td><input type="text" name="mp_landing[finalCtaTitle]" value="<?php echo esc_attr($data['finalCtaTitle']); ?>" style="width:100%;" /></td>
+                </tr>
+                <tr>
+                    <th scope="row">Párrafo final</th>
+                    <td><textarea name="mp_landing[finalCtaSubtitle]" rows="2" style="width:100%;"><?php echo esc_textarea($data['finalCtaSubtitle']); ?></textarea></td>
+                </tr>
+                <tr>
+                    <th scope="row">Botón final</th>
+                    <td style="display:flex;gap:12px;flex-wrap:wrap;">
+                        <label>Texto: <input type="text" name="mp_landing[finalCtaButtonLabel]" value="<?php echo esc_attr($data['finalCtaButtonLabel']); ?>" /></label>
+                        <label>Destino: <input type="text" name="mp_landing[finalCtaButtonUrl]" value="<?php echo esc_attr($data['finalCtaButtonUrl']); ?>" placeholder="#landing-auth-card" /></label>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;">
+            <button type="submit" class="button button-primary button-large">Guardar Landing Campaña</button>
+        </div>
+    </form>
+
+    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="max-width:1120px;margin-top:-34px;text-align:right;" onsubmit="return confirm('¿Restaurar todos los textos y tablas de la landing a los valores por defecto?');">
+        <input type="hidden" name="action" value="mp_campaigns_reset_landing" />
+        <?php wp_nonce_field('mp_campaigns_reset_landing', 'mp_landing_reset_nonce'); ?>
+        <button type="submit" class="button button-secondary">Restaurar textos por defecto</button>
+    </form>
+
+    <script>
+    (function(){
+        var iconOptionsHtml = <?php
+        $opt_html = '';
+        foreach ($icon_opts as $ik => $il) {
+            $opt_html .= '<option value="' . esc_attr($ik) . '">' . esc_html($il) . '</option>';
+        }
+        echo wp_json_encode($opt_html);
+        ?>;
+
+        var featBody = document.getElementById('mp-land-features-body');
+        var featAdd = document.getElementById('mp-land-feat-add');
+        var featIdx = featBody ? featBody.querySelectorAll('.mp-land-feat-row').length : 0;
+        if (featBody && featAdd) {
+            featAdd.addEventListener('click', function(){
+                var i = featIdx++;
+                var tr = document.createElement('tr');
+                tr.className = 'mp-land-feat-row';
+                tr.innerHTML =
+                    '<td><select name="mp_landing[features]['+i+'][icon]" style="width:100%;">'+iconOptionsHtml+'</select></td>' +
+                    '<td><input type="text" name="mp_landing[features]['+i+'][title]" style="width:100%;" /></td>' +
+                    '<td><textarea name="mp_landing[features]['+i+'][description]" rows="2" style="width:100%;"></textarea></td>' +
+                    '<td style="text-align:center;"><input type="checkbox" name="mp_landing[features]['+i+'][fullWidth]" value="1" /></td>' +
+                    '<td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                featBody.appendChild(tr);
+            });
+        }
+
+        var compBody = document.getElementById('mp-land-comp-body');
+        var compAdd = document.getElementById('mp-land-comp-add');
+        var compIdx = compBody ? compBody.querySelectorAll('.mp-land-comp-row').length : 0;
+        if (compBody && compAdd) {
+            compAdd.addEventListener('click', function(){
+                var i = compIdx++;
+                var tr = document.createElement('tr');
+                tr.className = 'mp-land-comp-row';
+                var sel = function(k){ return '<td><select name="mp_landing[comparisonRows]['+i+']['+k+']" style="width:100%;"><option value="yes">Sí</option><option value="partial">Parcial</option><option value="no" selected>No</option></select></td>'; };
+                tr.innerHTML =
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][label]" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][sublabel]" style="width:100%;" /></td>' +
+                    '<td><input type="text" name="mp_landing[comparisonRows]['+i+'][badge]" placeholder="Destacado" style="width:100%;" /></td>' +
+                    sel('other') + sel('competitor') +
+                    '<td><select name="mp_landing[comparisonRows]['+i+'][us]" style="width:100%;"><option value="yes" selected>Sí</option><option value="partial">Parcial</option><option value="no">No</option></select></td>' +
+                    '<td><button type="button" class="button-link-delete mp-land-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                compBody.appendChild(tr);
+            });
+        }
+
+        var cardsWrap = document.getElementById('mp-land-cards-wrap');
+        var cardAdd = document.getElementById('mp-land-card-add');
+        var cardIdx = cardsWrap ? cardsWrap.querySelectorAll('.mp-land-card-row').length : 0;
+        if (cardsWrap && cardAdd) {
+            cardAdd.addEventListener('click', function(){
+                var i = cardIdx++;
+                var div = document.createElement('div');
+                div.className = 'mp-land-card-row';
+                div.style.cssText = 'border:1px solid #dcdcde;border-radius:6px;padding:12px;background:#fcfcfd;';
+                div.innerHTML =
+                    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+                    '<label><input type="checkbox" name="mp_landing[pricingCards]['+i+'][highlighted]" value="1" /> <strong>Tarjeta destacada</strong></label>' +
+                    '<button type="button" class="button-link-delete mp-land-remove-card" style="border:0;background:none;cursor:pointer;">Quitar</button></div>' +
+                    '<p style="margin:4px 0;"><input type="text" name="mp_landing[pricingCards]['+i+'][title]" placeholder="Título" style="width:100%;font-weight:600;" /></p>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr 70px;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][price]" placeholder="Precio" />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][originalPrice]" placeholder="Tachado opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][period]" value="/mes" placeholder="/mes" /></div>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][promoTitle]" placeholder="Título promo opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][promoPrice]" placeholder="Precio promo opc." /></div>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Bullets (1 por línea):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][bullets]" rows="3" style="width:100%;"></textarea>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Notas al pie (1 por línea):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][footnotes]" rows="2" style="width:100%;"></textarea>' +
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0;">' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][ctaLabel]" placeholder="Texto botón opc." />' +
+                    '<input type="text" name="mp_landing[pricingCards]['+i+'][ctaUrl]" placeholder="#landing-auth-card" /></div>' +
+                    '<p style="margin:6px 0 2px;"><small><strong>Datos transferencia (opcional):</strong></small></p>' +
+                    '<textarea name="mp_landing[pricingCards]['+i+'][transferInfo]" rows="2" style="width:100%;"></textarea>';
+                cardsWrap.appendChild(div);
+            });
+        }
+
+        document.addEventListener('click', function(e){
+            if (e.target && e.target.classList.contains('mp-land-remove')) {
+                var tr = e.target.closest('tr'); if (tr) tr.remove();
+            }
+            if (e.target && e.target.classList.contains('mp-land-remove-card')) {
+                var c = e.target.closest('.mp-land-card-row'); if (c) c.remove();
+            }
+        });
+    })();
+    </script>
     <?php
 }

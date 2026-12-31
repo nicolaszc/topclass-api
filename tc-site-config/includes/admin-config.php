@@ -153,6 +153,49 @@ function mp_site_config_render_admin_page() {
                     'message' => 'Error al enviar correo de prueba: ' . (string) $result['error'],
                 );
             }
+        } elseif (isset($_POST['mp_site_config_regen_snapshots']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            if (function_exists('mp_snapshots_generate_all')) {
+                $snap_res = mp_snapshots_generate_all();
+                if (!empty($snap_res['ok'])) {
+                    $cnts   = $snap_res['manifest']['counts'];
+                    $notice = array(
+                        'type'    => 'success',
+                        'message' => sprintf(
+                            'Snapshots JSON regenerados: %d modelos, %d galerías de medios, %d contenidos publicados.',
+                            (int) $cnts['providers'],
+                            (int) $cnts['media'],
+                            (int) $cnts['content']
+                        ),
+                    );
+                } else {
+                    $notice = array(
+                        'type'    => 'error',
+                        'message' => (string) ($snap_res['error'] ?? 'No se pudieron generar los snapshots JSON.'),
+                    );
+                }
+            } else {
+                $notice = array(
+                    'type'    => 'error',
+                    'message' => 'El módulo Providers Data no está activo para generar snapshots.',
+                );
+            }
+        } elseif (isset($_POST['mp_site_config_save_backlog']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            $raw_bl   = isset($_POST['mp_backlog']) && is_array($_POST['mp_backlog']) ? $_POST['mp_backlog'] : array();
+            $clean_bl = function_exists('mp_site_sanitize_backlog_items') ? mp_site_sanitize_backlog_items($raw_bl) : array();
+            update_option(MP_SITE_BACKLOG_OPTION, $clean_bl, false);
+            update_option(MP_SITE_BACKLOG_SEEDED_OPTION, '1', false);
+            $notice = array(
+                'type'    => 'success',
+                'message' => 'Backlog guardado (' . count($clean_bl) . ' tareas).',
+            );
+        } elseif (isset($_POST['mp_site_config_seed_backlog']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            $added = function_exists('mp_site_seed_backlog') ? mp_site_seed_backlog(true) : 0;
+            $notice = array(
+                'type'    => 'success',
+                'message' => $added > 0
+                    ? 'Seed aplicado: se agregaron ' . $added . ' tareas pendientes sin sobrescribir tus ediciones.'
+                    : 'El backlog ya contiene todas las tareas del seed inicial.',
+            );
         } elseif (isset($_POST['mp_site_config_save']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
             $raw       = isset($_POST['mp_cfg']) && is_array($_POST['mp_cfg']) ? $_POST['mp_cfg'] : array();
             $sanitized = mp_site_sanitize_options($raw);
@@ -204,6 +247,32 @@ function mp_site_config_render_admin_page() {
     $health_errors      = $health ? (int) $health['counts']['error'] : 0;
     $health_warnings    = $health ? (int) $health['counts']['warning'] : 0;
     $health_issues      = $health ? (int) $health['counts']['issues'] : 0;
+    $backlog_items      = function_exists('mp_site_get_backlog_items') ? mp_site_get_backlog_items() : array();
+    $backlog_open_count = 0;
+    $backlog_counts     = array('TODO' => 0, 'DOING' => 0, 'DONE' => 0);
+    foreach ($backlog_items as $bl_row) {
+        $st = isset($bl_row['status']) ? strtoupper((string) $bl_row['status']) : 'TODO';
+        if (!isset($backlog_counts[$st])) {
+            $st = 'TODO';
+        }
+        $backlog_counts[$st]++;
+        if ($st !== 'DONE') {
+            $backlog_open_count++;
+        }
+    }
+    $admin_skin_opts = isset($options['adminSkin']) && is_array($options['adminSkin'])
+        ? $options['adminSkin']
+        : array('enabled' => true, 'disableWpLogin' => false, 'frontendUrl' => '');
+    $layout_opts = isset($options['layout']) && is_array($options['layout'])
+        ? $options['layout']
+        : array('homeTabsMinContent' => 5);
+    $failover_opts = isset($options['failover']) && is_array($options['failover'])
+        ? $options['failover']
+        : array('readMode' => 'auto', 'snapshotBaseUrl' => '', 'autoRegenOnSave' => true);
+    $last_manifest = get_option('mp_snapshots_last_manifest', array());
+    if (!is_array($last_manifest)) {
+        $last_manifest = array();
+    }
     ?>
     <div class="wrap mp-cfg-wrap">
         <h1>Configuración del Sitio</h1>
@@ -380,6 +449,9 @@ function mp_site_config_render_admin_page() {
             <button type="button" class="mp-cfg-tab-btn" data-tab="health">
                 Salud del Sistema<?php if ($health_issues > 0) : ?><span class="mp-cfg-badge" style="background:<?php echo $health_errors > 0 ? '#dc2626' : '#d97706'; ?>;"><?php echo esc_html((string) $health_issues); ?></span><?php else : ?><span class="mp-cfg-badge" style="background:#16a34a;">OK</span><?php endif; ?>
             </button>
+            <button type="button" class="mp-cfg-tab-btn" data-tab="backlog">
+                Backlog<?php if ($backlog_open_count > 0) : ?><span class="mp-cfg-badge" style="background:#2563eb;"><?php echo esc_html((string) $backlog_open_count); ?></span><?php endif; ?>
+            </button>
         </nav>
 
         <form method="post" action="">
@@ -477,6 +549,21 @@ function mp_site_config_render_admin_page() {
                                 class="regular-text"
                                 style="width:100%;"
                             />
+                        </div>
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-home-tabs-min">Mínimo de contenidos para mostrar Tabs del Home</label>
+                            <input
+                                type="number"
+                                min="0"
+                                max="500"
+                                id="mp-cfg-home-tabs-min"
+                                name="mp_cfg[layout][homeTabsMinContent]"
+                                value="<?php echo esc_attr((string) $layout_opts['homeTabsMinContent']); ?>"
+                                class="small-text"
+                            />
+                            <p class="description" style="margin-top:4px;">
+                                Ej: <code>5</code>, <code>10</code>, <code>15</code>. Usa <code>0</code> para mostrar siempre las pestañas Modelos / Contenido.
+                            </p>
                         </div>
                         <p class="description" style="margin-top:12px;">
                             <strong>Slug sitio:</strong> <code><?php echo esc_html($base_config['site_slug']); ?></code><br />
@@ -584,6 +671,50 @@ function mp_site_config_render_admin_page() {
                         <p style="margin:12px 0 0;">
                             <button type="button" class="button" id="mp-cfg-cat-add">+ Agregar categoría</button>
                         </p>
+                    </div>
+
+                    <div class="mp-cfg-card" style="grid-column: 1 / -1;">
+                        <h3>Admin Skin y Acceso Único (Login)</h3>
+                        <p class="description" style="margin-bottom:12px;">
+                            Aplica los colores <code>accent</code> / <code>cta</code> y el isotipo del sitio sobre WP Admin y <code>wp-login.php</code>. Con el login único activo, los usuarios inician sesión desde el sitio y se redirigen automáticamente (admins/staff a escritorio, vendors a su perfil, clientes a <code>/mi-cuenta</code>).
+                        </p>
+
+                        <div class="mp-cfg-checkbox-list" style="margin-bottom:12px;">
+                            <label>
+                                <input
+                                    type="checkbox"
+                                    name="mp_cfg[adminSkin][enabled]"
+                                    value="1"
+                                    <?php checked(!empty($admin_skin_opts['enabled'])); ?>
+                                />
+                                Activar skin visual en WP Admin y branding en <code>wp-login.php</code>
+                            </label>
+                            <label>
+                                <input
+                                    type="checkbox"
+                                    name="mp_cfg[adminSkin][disableWpLogin]"
+                                    value="1"
+                                    <?php checked(!empty($admin_skin_opts['disableWpLogin'])); ?>
+                                />
+                                Apagar acceso directo a <code>wp-login.php</code> (redirige al login del sitio; mantiene activo SSO y logout/reset)
+                            </label>
+                        </div>
+
+                        <div class="mp-cfg-field" style="max-width:460px;">
+                            <label for="mp-cfg-frontend-url">URL base del frontend (opcional)</label>
+                            <input
+                                type="url"
+                                id="mp-cfg-frontend-url"
+                                name="mp_cfg[adminSkin][frontendUrl]"
+                                value="<?php echo esc_attr($admin_skin_opts['frontendUrl']); ?>"
+                                placeholder="<?php echo esc_attr(function_exists('mp_site_get_frontend_base_url') ? mp_site_get_frontend_base_url() : 'https://dev.topclassclub.com'); ?>"
+                                class="regular-text"
+                                style="width:100%;"
+                            />
+                            <p class="description" style="margin-top:4px;">
+                                Respaldo de emergencia: si necesitas rehabilitar <code>wp-login.php</code> sin entrar al panel, define <code>define('MP_ALLOW_WP_LOGIN', true);</code> en <code>wp-config.php</code>.
+                            </p>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -988,6 +1119,67 @@ function mp_site_config_render_admin_page() {
                         </div>
                     </div>
 
+                    <div class="mp-cfg-card" style="grid-column: 1 / -1;">
+                        <h3>Snapshots JSON Estáticos y Failover Automático</h3>
+                        <p class="description" style="margin-bottom:12px;">
+                            Genera copias JSON planas en <code>uploads/mp-snapshots/</code> para acelerar la lectura o resistir caídas de PHP/MySQL. Si la API REST falla, el frontend conmuta automáticamente a estos archivos y <strong>apaga carrito/checkout</strong> dejando catálogo y WhatsApp activos.
+                        </p>
+
+                        <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-bottom:12px;">
+                            <div class="mp-cfg-field" style="margin-bottom:0;min-width:220px;">
+                                <label for="mp-cfg-read-mode">Modo de lectura</label>
+                                <select id="mp-cfg-read-mode" name="mp_cfg[failover][readMode]" style="width:100%;">
+                                    <option value="auto" <?php selected($failover_opts['readMode'], 'auto'); ?>>Automático (REST + respaldo JSON)</option>
+                                    <option value="static" <?php selected($failover_opts['readMode'], 'static'); ?>>Performance estático (JSON primero)</option>
+                                </select>
+                            </div>
+                            <div class="mp-cfg-field" style="margin-bottom:0;flex:1;min-width:260px;">
+                                <label for="mp-cfg-snap-base">URL base externa opcional (S3 / CDN)</label>
+                                <input
+                                    type="url"
+                                    id="mp-cfg-snap-base"
+                                    name="mp_cfg[failover][snapshotBaseUrl]"
+                                    value="<?php echo esc_attr($failover_opts['snapshotBaseUrl']); ?>"
+                                    placeholder="Dejar vacío para usar uploads/mp-snapshots"
+                                    style="width:100%;"
+                                />
+                            </div>
+                            <div>
+                                <button type="submit" name="mp_site_config_regen_snapshots" value="1" class="button">
+                                    Regenerar snapshots ahora
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mp-cfg-field" style="margin-bottom:8px;">
+                            <label style="display:flex;align-items:center;gap:8px;font-weight:500;">
+                                <input
+                                    type="checkbox"
+                                    name="mp_cfg[failover][autoRegenOnSave]"
+                                    value="1"
+                                    <?php checked(!empty($failover_opts['autoRegenOnSave'])); ?>
+                                />
+                                Regenerar automáticamente en segundo plano al guardar perfiles, productos o configuración
+                            </label>
+                        </div>
+
+                        <?php if (!empty($last_manifest['generatedAt'])) : ?>
+                            <p class="description" style="margin:0;">
+                                Última generación: <strong><?php echo esc_html(wp_date('d/m/Y H:i:s', strtotime((string) $last_manifest['generatedAt']))); ?></strong>
+                                <?php if (!empty($last_manifest['counts']) && is_array($last_manifest['counts'])) : ?>
+                                    · <?php echo (int) ($last_manifest['counts']['providers'] ?? 0); ?> modelos
+                                    · <?php echo (int) ($last_manifest['counts']['media'] ?? 0); ?> medios
+                                    · <?php echo (int) ($last_manifest['counts']['content'] ?? 0); ?> contenidos
+                                <?php endif; ?>
+                                <?php if (!empty($last_manifest['baseUrl'])) : ?>
+                                    · <a href="<?php echo esc_url(rtrim((string) $last_manifest['baseUrl'], '/') . '/manifest.json'); ?>" target="_blank" rel="noopener">Ver manifest.json</a>
+                                <?php endif; ?>
+                            </p>
+                        <?php else : ?>
+                            <p class="description" style="margin:0;color:#92400e;">Aún no se han generado snapshots en este entorno. Haz clic en "Regenerar snapshots ahora".</p>
+                        <?php endif; ?>
+                    </div>
+
                     <div class="mp-cfg-card">
                         <h3>CSS Adicional en &lt;head&gt;</h3>
                         <p class="description" style="margin-bottom:10px;">
@@ -1263,6 +1455,76 @@ function mp_site_config_render_admin_page() {
                 <?php endif; ?>
             </div>
 
+            <!-- TAB: BACKLOG -->
+            <div class="mp-cfg-panel" data-panel="backlog">
+                <div class="mp-cfg-card">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">
+                        <div>
+                            <h3 style="margin:0;border:0;padding:0;">Backlog de Producto e Ideas</h3>
+                            <p class="description" style="margin:4px 0 0;">
+                                Registro editable de tareas pendientes, en curso y completadas. Filtrar no elimina las filas ocultas al guardar.
+                            </p>
+                        </div>
+                        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;" id="mp-bl-filters">
+                            <button type="button" class="button button-primary mp-bl-filter-btn" data-status="ALL">Todos (<span id="mp-bl-count-all"><?php echo esc_html((string) count($backlog_items)); ?></span>)</button>
+                            <button type="button" class="button mp-bl-filter-btn" data-status="TODO">TODO (<span id="mp-bl-count-todo"><?php echo esc_html((string) $backlog_counts['TODO']); ?></span>)</button>
+                            <button type="button" class="button mp-bl-filter-btn" data-status="DOING">DOING (<span id="mp-bl-count-doing"><?php echo esc_html((string) $backlog_counts['DOING']); ?></span>)</button>
+                            <button type="button" class="button mp-bl-filter-btn" data-status="DONE">DONE (<span id="mp-bl-count-done"><?php echo esc_html((string) $backlog_counts['DONE']); ?></span>)</button>
+                            <input type="search" id="mp-bl-search" placeholder="Buscar tarea..." style="min-width:190px;" />
+                        </div>
+                    </div>
+
+                    <table class="widefat striped" id="mp-cfg-backlog-table">
+                        <thead>
+                            <tr>
+                                <th style="width:22%;">Título</th>
+                                <th style="width:40%;">Descripción</th>
+                                <th style="width:11%;">Status</th>
+                                <th style="width:9%;">Tiempo est.</th>
+                                <th style="width:12%;">Fecha est.</th>
+                                <th style="width:6%;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="mp-cfg-backlog-body">
+                            <?php foreach ($backlog_items as $bidx => $bl) : ?>
+                                <?php $bl_status = isset($bl['status']) ? strtoupper((string) $bl['status']) : 'TODO'; ?>
+                                <tr class="mp-cfg-bl-row" data-status="<?php echo esc_attr($bl_status); ?>">
+                                    <td>
+                                        <input type="hidden" name="mp_backlog[<?php echo esc_attr((string) $bidx); ?>][id]" value="<?php echo esc_attr($bl['id'] ?? ''); ?>" />
+                                        <input type="text" class="mp-bl-title" name="mp_backlog[<?php echo esc_attr((string) $bidx); ?>][title]" value="<?php echo esc_attr($bl['title'] ?? ''); ?>" placeholder="Título de la tarea" style="width:100%;font-weight:600;" />
+                                    </td>
+                                    <td>
+                                        <textarea class="mp-bl-desc" name="mp_backlog[<?php echo esc_attr((string) $bidx); ?>][description]" rows="2" placeholder="Detalle, objetivo o criterio de aceptación" style="width:100%;"><?php echo esc_textarea($bl['description'] ?? ''); ?></textarea>
+                                    </td>
+                                    <td>
+                                        <select class="mp-bl-status" name="mp_backlog[<?php echo esc_attr((string) $bidx); ?>][status]" style="width:100%;font-weight:600;">
+                                            <option value="TODO" <?php selected($bl_status, 'TODO'); ?>>TODO</option>
+                                            <option value="DOING" <?php selected($bl_status, 'DOING'); ?>>DOING</option>
+                                            <option value="DONE" <?php selected($bl_status, 'DONE'); ?>>DONE</option>
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <input type="text" name="mp_backlog[<?php echo esc_attr((string) $bidx); ?>][estimatedTime]" value="<?php echo esc_attr($bl['estimatedTime'] ?? ''); ?>" placeholder="Ej: 4h" style="width:100%;" />
+                                    </td>
+                                    <td>
+                                        <input type="date" name="mp_backlog[<?php echo esc_attr((string) $bidx); ?>][estimatedDate]" value="<?php echo esc_attr($bl['estimatedDate'] ?? ''); ?>" style="width:100%;" />
+                                    </td>
+                                    <td style="text-align:right;vertical-align:middle;">
+                                        <button type="button" class="button-link-delete mp-cfg-bl-remove" style="border:0;background:none;cursor:pointer;">Quitar</button>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center;">
+                        <button type="button" class="button" id="mp-cfg-bl-add">+ Agregar tarea</button>
+                        <button type="submit" name="mp_site_config_save_backlog" value="1" class="button button-primary">Guardar backlog</button>
+                        <button type="submit" name="mp_site_config_seed_backlog" value="1" class="button button-secondary" style="margin-left:auto;">Completar seed inicial</button>
+                    </div>
+                </div>
+            </div>
+
             <div class="mp-cfg-actions">
                 <button type="submit" name="mp_site_config_save" class="button button-primary button-large">
                     Guardar configuración
@@ -1503,6 +1765,108 @@ function mp_site_config_render_admin_page() {
                     if (row) row.remove();
                 }
             });
+        }
+
+        // Interactive Backlog repeater + status/search filter
+        var blBody = document.getElementById('mp-cfg-backlog-body');
+        var blAddBtn = document.getElementById('mp-cfg-bl-add');
+        var blSearch = document.getElementById('mp-bl-search');
+        var blFilterBtns = document.querySelectorAll('.mp-bl-filter-btn');
+        var activeBlStatus = 'ALL';
+
+        function applyBacklogStyle(selectEl) {
+            if (!selectEl) return;
+            var val = (selectEl.value || 'TODO').toUpperCase();
+            selectEl.style.background = val === 'DONE' ? '#dcfce7' : (val === 'DOING' ? '#fef3c7' : '#eff6ff');
+            selectEl.style.color = val === 'DONE' ? '#166534' : (val === 'DOING' ? '#92400e' : '#1e40af');
+        }
+
+        function updateBacklogCountsAndFilter() {
+            if (!blBody) return;
+            var rows = blBody.querySelectorAll('.mp-cfg-bl-row');
+            var q = blSearch ? (blSearch.value || '').trim().toLowerCase() : '';
+            var counts = { ALL: 0, TODO: 0, DOING: 0, DONE: 0 };
+            rows.forEach(function (row) {
+                var sel = row.querySelector('.mp-bl-status');
+                var st = sel ? sel.value.toUpperCase() : 'TODO';
+                applyBacklogStyle(sel);
+                row.setAttribute('data-status', st);
+                counts.ALL++;
+                if (counts[st] !== undefined) counts[st]++;
+
+                var titleEl = row.querySelector('.mp-bl-title');
+                var descEl = row.querySelector('.mp-bl-desc');
+                var hay = ((titleEl ? titleEl.value : '') + ' ' + (descEl ? descEl.value : '')).toLowerCase();
+                var matchStatus = activeBlStatus === 'ALL' || st === activeBlStatus;
+                var matchQuery = !q || hay.indexOf(q) !== -1;
+                row.style.display = (matchStatus && matchQuery) ? '' : 'none';
+            });
+
+            var elAll = document.getElementById('mp-bl-count-all');
+            var elTodo = document.getElementById('mp-bl-count-todo');
+            var elDoing = document.getElementById('mp-bl-count-doing');
+            var elDone = document.getElementById('mp-bl-count-done');
+            if (elAll) elAll.textContent = String(counts.ALL);
+            if (elTodo) elTodo.textContent = String(counts.TODO);
+            if (elDoing) elDoing.textContent = String(counts.DOING);
+            if (elDone) elDone.textContent = String(counts.DONE);
+        }
+
+        if (blBody) {
+            var blIndex = blBody.querySelectorAll('.mp-cfg-bl-row').length;
+            updateBacklogCountsAndFilter();
+
+            blFilterBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    activeBlStatus = btn.getAttribute('data-status') || 'ALL';
+                    blFilterBtns.forEach(function (b) {
+                        b.classList.toggle('button-primary', b === btn);
+                    });
+                    updateBacklogCountsAndFilter();
+                });
+            });
+
+            if (blSearch) {
+                blSearch.addEventListener('input', updateBacklogCountsAndFilter);
+            }
+
+            blBody.addEventListener('change', function (e) {
+                if (e.target && e.target.classList.contains('mp-bl-status')) {
+                    updateBacklogCountsAndFilter();
+                }
+            });
+
+            blBody.addEventListener('click', function (e) {
+                if (e.target && e.target.classList.contains('mp-cfg-bl-remove')) {
+                    var row = e.target.closest('.mp-cfg-bl-row');
+                    if (row) {
+                        row.remove();
+                        updateBacklogCountsAndFilter();
+                    }
+                }
+            });
+
+            if (blAddBtn) {
+                blAddBtn.addEventListener('click', function () {
+                    var idx = blIndex++;
+                    var tr = document.createElement('tr');
+                    tr.className = 'mp-cfg-bl-row';
+                    tr.setAttribute('data-status', 'TODO');
+                    tr.innerHTML =
+                        '<td><input type="hidden" name="mp_backlog[' + idx + '][id]" value="" /><input type="text" class="mp-bl-title" name="mp_backlog[' + idx + '][title]" placeholder="Título de la tarea" style="width:100%;font-weight:600;" /></td>' +
+                        '<td><textarea class="mp-bl-desc" name="mp_backlog[' + idx + '][description]" rows="2" placeholder="Detalle, objetivo o criterio de aceptación" style="width:100%;"></textarea></td>' +
+                        '<td><select class="mp-bl-status" name="mp_backlog[' + idx + '][status]" style="width:100%;font-weight:600;"><option value="TODO" selected>TODO</option><option value="DOING">DOING</option><option value="DONE">DONE</option></select></td>' +
+                        '<td><input type="text" name="mp_backlog[' + idx + '][estimatedTime]" placeholder="Ej: 4h" style="width:100%;" /></td>' +
+                        '<td><input type="date" name="mp_backlog[' + idx + '][estimatedDate]" style="width:100%;" /></td>' +
+                        '<td style="text-align:right;vertical-align:middle;"><button type="button" class="button-link-delete mp-cfg-bl-remove" style="border:0;background:none;cursor:pointer;">Quitar</button></td>';
+                    blBody.insertBefore(tr, blBody.firstChild);
+                    activeBlStatus = 'ALL';
+                    blFilterBtns.forEach(function (b) {
+                        b.classList.toggle('button-primary', b.getAttribute('data-status') === 'ALL');
+                    });
+                    updateBacklogCountsAndFilter();
+                });
+            }
         }
     })();
     </script>

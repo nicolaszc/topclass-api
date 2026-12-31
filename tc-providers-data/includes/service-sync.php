@@ -409,6 +409,48 @@ function mp_providers_count_managed_service_products() {
 }
 
 /**
+ * Counts content-only products (excluding profile-managed service products).
+ */
+function mp_providers_count_content_products() {
+    global $wpdb;
+    if (!$wpdb) {
+        return 0;
+    }
+
+    $sql = "
+        SELECT COUNT(DISTINCT p.ID)
+        FROM {$wpdb->posts} p
+        LEFT JOIN {$wpdb->postmeta} pm
+            ON pm.post_id = p.ID
+           AND pm.meta_key = '_mp_managed_service_product'
+        WHERE p.post_type = 'product'
+          AND p.post_status IN ('publish', 'draft', 'private', 'pending')
+          AND pm.meta_id IS NULL
+    ";
+
+    return (int) $wpdb->get_var($sql);
+}
+
+/**
+ * Counts all published products combined (content + active managed services).
+ */
+function mp_providers_count_all_published_products() {
+    global $wpdb;
+    if (!$wpdb) {
+        return 0;
+    }
+
+    $sql = "
+        SELECT COUNT(DISTINCT p.ID)
+        FROM {$wpdb->posts} p
+        WHERE p.post_type = 'product'
+          AND p.post_status = 'publish'
+    ";
+
+    return (int) $wpdb->get_var($sql);
+}
+
+/**
  * Separates profile-managed service products from the standard WP Admin Products list:
  * - Default view (admin & providers): hides managed service products.
  * - Admin Managed Services view (?mp_managed_services=1): shows ONLY managed service products.
@@ -452,16 +494,49 @@ function mp_providers_hide_managed_service_products($query) {
 add_action('pre_get_posts', 'mp_providers_hide_managed_service_products');
 
 /**
- * Adds a 1-click "Servicios gestionados (N)" view tab on the Products list
- * visible ONLY to administrators.
+ * Updates WP Admin Products view tabs:
+ * - Renames default "All" to "Contenido" with content-only count.
+ * - Keeps "Published" count showing combined content + active managed services.
+ * - Adds 1-click "Servicios gestionados (N)" view tab visible ONLY to administrators.
  */
 function mp_providers_add_managed_services_admin_view($views) {
+    if (!is_array($views)) {
+        return $views;
+    }
+
+    $content_count   = mp_providers_count_content_products();
+    $published_count = mp_providers_count_all_published_products();
+
+    if (isset($views['all'])) {
+        $all_url   = admin_url('edit.php?post_type=product');
+        $is_active = !mp_providers_is_managed_services_view() && empty($_GET['post_status']);
+        $all_class = $is_active ? ' class="current" aria-current="page"' : '';
+        $views['all'] = sprintf(
+            '<a href="%s"%s>Contenido <span class="count">(%d)</span></a>',
+            esc_url($all_url),
+            $all_class,
+            $content_count
+        );
+    }
+
+    if (isset($views['publish'])) {
+        $pub_url   = admin_url('edit.php?post_status=publish&post_type=product');
+        $is_pub    = isset($_GET['post_status']) && $_GET['post_status'] === 'publish' && !mp_providers_is_managed_services_view();
+        $pub_class = $is_pub ? ' class="current" aria-current="page"' : '';
+        $views['publish'] = sprintf(
+            '<a href="%s"%s>Publicados <span class="count">(%d)</span></a>',
+            esc_url($pub_url),
+            $pub_class,
+            $published_count
+        );
+    }
+
     if (!current_user_can('manage_options')) {
         return $views;
     }
 
     $is_active = mp_providers_is_managed_services_view();
-    if ($is_active && is_array($views)) {
+    if ($is_active) {
         foreach ($views as $k => $html) {
             $views[$k] = str_replace(array(' class="current"', 'class="current" ', 'aria-current="page"'), '', (string) $html);
         }

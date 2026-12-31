@@ -25,6 +25,7 @@ require_once MP_CAMPAIGNS_PATH . 'includes/qr-generator.php';
 require_once MP_CAMPAIGNS_PATH . 'includes/x-client.php';
 require_once MP_CAMPAIGNS_PATH . 'includes/telegram-client.php';
 require_once MP_CAMPAIGNS_PATH . 'includes/template-meta.php';
+require_once MP_CAMPAIGNS_PATH . 'includes/landing-config.php';
 require_once MP_CAMPAIGNS_PATH . 'includes/runner.php';
 require_once MP_CAMPAIGNS_PATH . 'includes/rest-api.php';
 
