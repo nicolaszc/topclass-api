@@ -108,6 +108,7 @@ function mp_billing_get_extra_categories() {
         'fotografia' => 'Fotografía',
         'diseno'     => 'Diseño',
         'arriendo'   => 'Arriendo',
+        'campana'    => 'Campaña / Publicidad',
         'otro'       => 'Otro',
     );
 }

@@ -117,6 +117,16 @@
 - [ ] Generación de lote con neteo opcional de deuda `tc-billing`, exportación CSV para pago masivo y marcado como transferido con aviso vía `tc-messaging`.
 - [ ] Capacidad granular `mp_manage_payouts` verificada para el futuro rol **Socio / Colaborador**.
 
+### 7. Campañas, Onboarding & Redes (`tc-campaigns`)
+- [ ] Activación de **`Campaigns & Outreach`** en `api-dev` y verificación del menú **`Campañas`**.
+- [ ] Flag **`Pendiente / Oculta`** oculta vendors en Home/Search/Perfil/Billing y **bloquea** su aparición en publicaciones públicas (solo permite envío directo 1 a 1).
+- [ ] Selección masiva en tabla de Audiencia (pre-marcadas) para cambiar estado o asignar/quitar campañas.
+- [ ] Pestaña **`Promo / Redes`** en perfil de vendor (galería promo, video MP4, `@X`, `@Telegram`, hashtags y descarga de QR automático).
+- [ ] Plantillas en **`Mensajes`** con metabox **`Medios y Redes`** (solo texto / foto / galería 4 / video / QR / medios propios + placeholders sociales).
+- [ ] Campaña programada en **X API v2** (y canal Telegram opcional): horarios dinámicos, rotación *Vendor* / *Genérico*, ciclos totales, alerta de fin de campaña y reportería.
+- [ ] Campaña pagada con confirmación booleana (**Sí/No**) vía `/campana-optin` y carga automática al ciclo de `tc-billing`.
+- [ ] Flujo landing **`/activar-perfil`** (aceptación explícita + cambio de clave + desocultamiento inmediato).
+
 ---
 
 ## Backlog — Ideas por Madurar

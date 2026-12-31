@@ -268,6 +268,23 @@ function mp_messaging_send($template_id, $recipient_user_id, $channel, $vars = a
         } else {
             $error = 'No hay integración automática de Telegram conectada aún.';
         }
+    } elseif ($channel === 'x') {
+        $contact = 'X';
+        /**
+         * Hook for automated X (Twitter) API publishing via tc-campaigns.
+         * Return true on success, WP_Error/string on failure, or null if not hooked.
+         */
+        $dispatch_result = apply_filters('mp_messaging_dispatch_x', null, $user, $rendered, $context);
+        if ($dispatch_result === true) {
+            $ok     = true;
+            $status = 'sent';
+        } elseif (is_wp_error($dispatch_result)) {
+            $error = $dispatch_result->get_error_message();
+        } elseif (is_string($dispatch_result) && $dispatch_result !== '') {
+            $error = $dispatch_result;
+        } else {
+            $error = 'No hay integración automática de X conectada aún.';
+        }
     } else {
         $error = 'Canal de mensajería no soportado.';
     }

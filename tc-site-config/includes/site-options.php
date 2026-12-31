@@ -662,6 +662,12 @@ function mp_site_get_hidden_provider_slugs() {
  * Checks whether a provider WP_User or slug string is currently hidden server-side.
  */
 function mp_site_is_provider_hidden($user_or_slug) {
+    if ($user_or_slug instanceof WP_User) {
+        if (get_user_meta($user_or_slug->ID, '_mp_vendor_onboarding_status', true) === 'pending') {
+            return true;
+        }
+    }
+
     $hidden = mp_site_get_hidden_provider_slugs();
     if (empty($hidden)) {
         return false;
@@ -680,6 +686,38 @@ function mp_site_is_provider_hidden($user_or_slug) {
     }
 
     return false;
+}
+
+/**
+ * Removes one or more provider slugs from the manual hidden list in Site Config options.
+ *
+ * @param string|string[] $slugs Slug or list of slugs to unhide.
+ * @return bool Whether options were modified.
+ */
+function mp_site_unhide_provider_slug($slugs) {
+    $targets = is_array($slugs) ? $slugs : array($slugs);
+    $targets = array_values(array_filter(array_map('sanitize_title', $targets)));
+    if (empty($targets)) {
+        return false;
+    }
+
+    $saved = get_option(MP_SITE_THEME_OPTION_KEY, array());
+    if (!is_array($saved) || empty($saved['visibility']['hiddenSlugs']) || !is_array($saved['visibility']['hiddenSlugs'])) {
+        return false;
+    }
+
+    $before = $saved['visibility']['hiddenSlugs'];
+    $after  = array_values(array_filter($before, function ($slug) use ($targets) {
+        return !in_array(sanitize_title((string) $slug), $targets, true);
+    }));
+
+    if (count($after) === count($before)) {
+        return false;
+    }
+
+    $saved['visibility']['hiddenSlugs'] = $after;
+    update_option(MP_SITE_THEME_OPTION_KEY, $saved, false);
+    return true;
 }
 
 /**

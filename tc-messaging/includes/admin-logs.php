@@ -67,12 +67,14 @@ function mp_messaging_render_logs_page() {
                 <option value="email" <?php selected($channel, 'email'); ?>>Email</option>
                 <option value="whatsapp" <?php selected($channel, 'whatsapp'); ?>>WhatsApp</option>
                 <option value="telegram" <?php selected($channel, 'telegram'); ?>>Telegram</option>
+                <option value="x" <?php selected($channel, 'x'); ?>>X (Twitter)</option>
             </select>
 
             <select name="module">
                 <option value="">Todos los módulos</option>
                 <option value="billing" <?php selected($module, 'billing'); ?>>Pagos / Cobros</option>
                 <option value="campaigns" <?php selected($module, 'campaigns'); ?>>Campañas</option>
+                <option value="payouts" <?php selected($module, 'payouts'); ?>>Liquidaciones</option>
             </select>
 
             <select name="status">

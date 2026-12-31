@@ -14,7 +14,10 @@ function mp_messaging_get_trigger_keys() {
         'payment_overdue'   => 'Pagos: Cuenta vencida',
         'payment_confirmed' => 'Pagos: Confirmación de pago',
         'payment_deferred'  => 'Pagos: Confirmación de aplazamiento',
-        'campaign_invite'   => 'Comunicaciones: Invitación / Onboarding',
+        'campaign_invite'    => 'Comunicaciones: Invitación / Onboarding',
+        'campaign_optin'     => 'Campañas: Invitación pagada (Sí/No)',
+        'campaign_x_post'    => 'Campañas: Post X (Vendor)',
+        'campaign_x_generic' => 'Campañas: Post X (Genérico)',
     );
 
     return apply_filters('mp_messaging_trigger_keys', $keys);
@@ -28,6 +31,7 @@ function mp_messaging_get_channels() {
         'email'    => 'Email',
         'whatsapp' => 'WhatsApp',
         'telegram' => 'Telegram',
+        'x'        => 'X (Twitter)',
     );
 }
 
@@ -46,6 +50,16 @@ function mp_messaging_get_placeholders() {
         '{{link_activacion}}'   => 'Link de activación / onboarding',
         '{{dias_atraso}}'       => 'Días de atraso',
         '{{sitio}}'             => 'Nombre de la plataforma',
+        '{{link_vendor}}'       => 'URL pública del perfil vendor',
+        '{{link_sitio}}'        => 'URL principal del sitio',
+        '{{link_optin}}'        => 'Link de confirmación campaña pagada (Sí/No)',
+        '{{x_handle}}'          => 'Cuenta de X de la vendor (@usuario)',
+        '{{instagram}}'         => 'Instagram de la vendor',
+        '{{whatsapp_link}}'     => 'Link directo a WhatsApp de la vendor',
+        '{{telegram_link}}'     => 'Link directo a Telegram de la vendor',
+        '{{comuna}}'            => 'Comuna / sector de la vendor',
+        '{{precio}}'            => 'Tarifa base de la vendor',
+        '{{hashtags}}'          => 'Hashtags configurados en Promo / Redes',
     );
 
     return apply_filters('mp_messaging_placeholders', $placeholders);
@@ -453,6 +467,7 @@ function mp_messaging_render_admin_column($column, $post_id) {
             'email'    => 'background:#dbeafe;color:#1e40af;',
             'whatsapp' => 'background:#dcfce7;color:#166534;',
             'telegram' => 'background:#e0f2fe;color:#075985;',
+            'x'        => 'background:#111827;color:#ffffff;',
         );
         $labels = mp_messaging_get_channels();
         foreach ($channels as $ch) {
