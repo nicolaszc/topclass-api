@@ -281,6 +281,11 @@ function mp_providers_format_provider($user, $summary = false) {
         ),
     );
 
+    $seo_title = trim((string) get_user_meta($user_id, '_mp_seo_title', true));
+    $seo_desc  = trim((string) get_user_meta($user_id, '_mp_seo_description', true));
+    $payload['seoTitle']       = $seo_title !== '' ? $seo_title : null;
+    $payload['seoDescription'] = $seo_desc !== '' ? $seo_desc : null;
+
     return $payload;
 }
 

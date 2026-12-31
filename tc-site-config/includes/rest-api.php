@@ -61,6 +61,7 @@ function mp_site_rest_get_config() {
         'visibility'   => array(
             'hiddenSlugs' => $options['visibility']['hiddenSlugs'],
         ),
+        'seo'          => $options['seo'],
     );
 
     $response = rest_ensure_response($payload);

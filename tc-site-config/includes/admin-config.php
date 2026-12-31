@@ -955,6 +955,40 @@ function mp_site_config_render_admin_page() {
                     </div>
 
                     <div class="mp-cfg-card">
+                        <h3>SEO Global y Plantillas de Perfiles</h3>
+                        <p class="description" style="margin-bottom:12px;">
+                            Define títulos y descripciones automáticas desde un solo punto. Placeholders disponibles:
+                            <code>{{marca}}</code>, <code>{{submarca}}</code>, <code>{{sitio}}</code>, <code>{{nombre}}</code>, <code>{{comuna}}</code>, <code>{{precio}}</code>, <code>{{categorias}}</code>, <code>{{descripcion}}</code>.
+                            Si una vendor tiene valores SEO propios en su perfil (<em>Promo / Redes</em>), esos tienen prioridad.
+                        </p>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-seo-home-title">Título Home</label>
+                            <input type="text" id="mp-cfg-seo-home-title" name="mp_cfg[seo][homeTitle]" value="<?php echo esc_attr($options['seo']['homeTitle']); ?>" style="width:100%;" />
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-seo-home-desc">Descripción Home</label>
+                            <textarea id="mp-cfg-seo-home-desc" name="mp_cfg[seo][homeDescription]" rows="2" style="width:100%;"><?php echo esc_textarea($options['seo']['homeDescription']); ?></textarea>
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-seo-profile-title">Plantilla título de perfil</label>
+                            <input type="text" id="mp-cfg-seo-profile-title" name="mp_cfg[seo][profileTitleTemplate]" value="<?php echo esc_attr($options['seo']['profileTitleTemplate']); ?>" style="width:100%;" />
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-seo-profile-desc">Plantilla descripción de perfil</label>
+                            <textarea id="mp-cfg-seo-profile-desc" name="mp_cfg[seo][profileDescriptionTemplate]" rows="2" style="width:100%;"><?php echo esc_textarea($options['seo']['profileDescriptionTemplate']); ?></textarea>
+                        </div>
+
+                        <div class="mp-cfg-field">
+                            <label for="mp-cfg-seo-keywords">Keywords globales (opcional, separadas por coma)</label>
+                            <input type="text" id="mp-cfg-seo-keywords" name="mp_cfg[seo][keywords]" value="<?php echo esc_attr($options['seo']['keywords']); ?>" style="width:100%;" placeholder="escorts, contenido exclusivo, vip..." />
+                        </div>
+                    </div>
+
+                    <div class="mp-cfg-card">
                         <h3>CSS Adicional en &lt;head&gt;</h3>
                         <p class="description" style="margin-bottom:10px;">
                             Se inyecta justo <strong>debajo</strong> de las variables del tema (<code>#site-theme-vars</code>) en <code>&lt;style id="site-custom-css"&gt;</code>. Ideal para ajustes visuales urgentes o destacar una modelo puntual sin recompilar.

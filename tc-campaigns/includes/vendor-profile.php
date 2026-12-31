@@ -32,7 +32,9 @@ function mp_campaigns_handle_save_promo() {
         'video_id'    => isset($_POST['mp_promo_video_id']) ? absint($_POST['mp_promo_video_id']) : 0,
         'x_handle'    => isset($_POST['mp_promo_x_handle']) ? (string) wp_unslash($_POST['mp_promo_x_handle']) : '',
         'telegram'    => isset($_POST['mp_promo_telegram']) ? (string) wp_unslash($_POST['mp_promo_telegram']) : '',
-        'hashtags'    => isset($_POST['mp_promo_hashtags']) ? (string) wp_unslash($_POST['mp_promo_hashtags']) : '',
+        'hashtags'        => isset($_POST['mp_promo_hashtags']) ? (string) wp_unslash($_POST['mp_promo_hashtags']) : '',
+        'seo_title'       => isset($_POST['mp_seo_title']) ? (string) wp_unslash($_POST['mp_seo_title']) : '',
+        'seo_description' => isset($_POST['mp_seo_description']) ? (string) wp_unslash($_POST['mp_seo_description']) : '',
     ));
 
     set_transient('mp_campaigns_promo_flash_' . $current, 'Datos promocionales y medios para campañas guardados.', 60);
@@ -90,6 +92,13 @@ function mp_campaigns_render_vendor_promo_section($profile_user) {
             <div style="grid-column:1 / -1;">
                 <label style="display:block;font-size:12px;font-weight:600;margin-bottom:3px;">Hashtags personalizados</label>
                 <input type="text" name="mp_promo_hashtags" form="mp-campaigns-promo-form" value="<?php echo esc_attr($promo['hashtags']); ?>" style="width:100%;" placeholder="#ejemplo #ciudad #vip" />
+            </div>
+            <div style="grid-column:1 / -1;border-top:1px solid #eee;padding-top:10px;margin-top:4px;">
+                <strong style="display:block;font-size:12px;margin-bottom:6px;">SEO personalizado del perfil (opcional)</strong>
+                <label style="display:block;font-size:12px;margin-bottom:3px;">Título SEO (vacío = usa plantilla global)</label>
+                <input type="text" name="mp_seo_title" form="mp-campaigns-promo-form" value="<?php echo esc_attr($promo['seo_title']); ?>" style="width:100%;margin-bottom:8px;" placeholder="Ej: Nombre en Comuna – Servicios y contenido exclusivo" />
+                <label style="display:block;font-size:12px;margin-bottom:3px;">Descripción SEO (vacío = usa plantilla global)</label>
+                <textarea name="mp_seo_description" form="mp-campaigns-promo-form" rows="2" style="width:100%;" placeholder="Máx. 160 caracteres recomendados..."><?php echo esc_textarea($promo['seo_description']); ?></textarea>
             </div>
         </div>
 

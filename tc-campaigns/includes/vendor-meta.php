@@ -100,6 +100,8 @@ function mp_campaigns_get_vendor_promo($vendor_id) {
     $x_handle = trim((string) get_user_meta($vendor_id, '_mp_promo_x_handle', true));
     $telegram = trim((string) get_user_meta($vendor_id, '_mp_promo_telegram', true));
     $hashtags = trim((string) get_user_meta($vendor_id, '_mp_promo_hashtags', true));
+    $seo_t    = trim((string) get_user_meta($vendor_id, '_mp_seo_title', true));
+    $seo_d    = trim((string) get_user_meta($vendor_id, '_mp_seo_description', true));
 
     if ($x_handle === '') {
         $x_handle = trim((string) get_user_meta($vendor_id, 'provider_twitter', true));
@@ -109,11 +111,13 @@ function mp_campaigns_get_vendor_promo($vendor_id) {
     }
 
     return array(
-        'gallery_ids' => array_values(array_unique($gallery_ids)),
-        'video_id'    => $video_id,
-        'x_handle'    => $x_handle,
-        'telegram'    => $telegram,
-        'hashtags'    => $hashtags,
+        'gallery_ids'     => array_values(array_unique($gallery_ids)),
+        'video_id'        => $video_id,
+        'x_handle'        => $x_handle,
+        'telegram'        => $telegram,
+        'hashtags'        => $hashtags,
+        'seo_title'       => $seo_t,
+        'seo_description' => $seo_d,
     );
 }
 
@@ -147,6 +151,13 @@ function mp_campaigns_save_vendor_promo($vendor_id, $data) {
     update_user_meta($vendor_id, '_mp_promo_x_handle', $x_handle);
     update_user_meta($vendor_id, '_mp_promo_telegram', $telegram);
     update_user_meta($vendor_id, '_mp_promo_hashtags', $hashtags);
+
+    if (array_key_exists('seo_title', $data)) {
+        update_user_meta($vendor_id, '_mp_seo_title', sanitize_text_field(trim((string) $data['seo_title'])));
+    }
+    if (array_key_exists('seo_description', $data)) {
+        update_user_meta($vendor_id, '_mp_seo_description', sanitize_textarea_field(trim((string) $data['seo_description'])));
+    }
 
     return true;
 }

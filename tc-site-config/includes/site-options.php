@@ -299,6 +299,13 @@ function mp_site_get_default_options() {
         'visibility' => array(
             'hiddenSlugs' => array(),
         ),
+        'seo'        => array(
+            'homeTitle'                  => '{{marca}} {{submarca}} – Adult Entertainment Network',
+            'homeDescription'            => 'Explora perfiles verificados, fotos, videos exclusivos y servicios en {{marca}} {{submarca}}.',
+            'profileTitleTemplate'       => '{{nombre}} en {{comuna}} – {{marca}} {{submarca}}',
+            'profileDescriptionTemplate' => 'Conoce a {{nombre}} en {{comuna}}. Fotos, videos exclusivos y servicios en {{marca}} {{submarca}}.',
+            'keywords'                   => '',
+        ),
         'privateVideo' => array(
             'accessPassword'       => '',
             'introCaptionTemplate' => '{{name}} · Contenido exclusivo',
@@ -570,6 +577,16 @@ function mp_site_sanitize_options($raw) {
         ? sanitize_text_field(trim((string) wp_unslash($raw_pv['outroCaptionTemplate'])))
         : $defaults['privateVideo']['outroCaptionTemplate'];
 
+    // Global SEO & profile meta templates
+    $raw_seo = isset($raw['seo']) && is_array($raw['seo']) ? $raw['seo'] : array();
+    $seo = array(
+        'homeTitle'                  => isset($raw_seo['homeTitle']) ? sanitize_text_field(trim((string) wp_unslash($raw_seo['homeTitle']))) : $defaults['seo']['homeTitle'],
+        'homeDescription'            => isset($raw_seo['homeDescription']) ? sanitize_text_field(trim((string) wp_unslash($raw_seo['homeDescription']))) : $defaults['seo']['homeDescription'],
+        'profileTitleTemplate'       => isset($raw_seo['profileTitleTemplate']) ? sanitize_text_field(trim((string) wp_unslash($raw_seo['profileTitleTemplate']))) : $defaults['seo']['profileTitleTemplate'],
+        'profileDescriptionTemplate' => isset($raw_seo['profileDescriptionTemplate']) ? sanitize_text_field(trim((string) wp_unslash($raw_seo['profileDescriptionTemplate']))) : $defaults['seo']['profileDescriptionTemplate'],
+        'keywords'                   => isset($raw_seo['keywords']) ? sanitize_text_field(trim((string) wp_unslash($raw_seo['keywords']))) : '',
+    );
+
     return array(
         'branding'     => $branding,
         'typography'   => $typography,
@@ -583,6 +600,7 @@ function mp_site_sanitize_options($raw) {
         'visibility'   => array(
             'hiddenSlugs' => $hidden_slugs,
         ),
+        'seo'          => $seo,
         'privateVideo' => array(
             'accessPassword'       => $pv_password,
             'introCaptionTemplate' => $pv_intro !== '' ? $pv_intro : $defaults['privateVideo']['introCaptionTemplate'],
@@ -618,6 +636,7 @@ function mp_site_get_saved_options() {
             'customJs'     => isset($saved['customJs']) ? $saved['customJs'] : $defaults['customJs'],
             'integrations' => isset($saved['integrations']) && is_array($saved['integrations']) ? array_merge($defaults['integrations'], $saved['integrations']) : $defaults['integrations'],
             'visibility'   => isset($saved['visibility']) && is_array($saved['visibility']) ? array_merge($defaults['visibility'], $saved['visibility']) : $defaults['visibility'],
+            'seo'          => isset($saved['seo']) && is_array($saved['seo']) ? array_merge($defaults['seo'], $saved['seo']) : $defaults['seo'],
             'privateVideo' => isset($saved['privateVideo']) && is_array($saved['privateVideo']) ? array_merge($defaults['privateVideo'], $saved['privateVideo']) : $defaults['privateVideo'],
         ));
     }

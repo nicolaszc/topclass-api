@@ -73,12 +73,19 @@
 
 *Listado consolidado para validar en una sola pasada end-to-end todo lo desarrollado antes del lanzamiento / migración.*
 
+### 0. Permisos y credenciales por canal (hacer justo antes de iniciar pruebas)
+- [ ] **X (Twitter) API OAuth 1.0a:** crear app con permisos `Read and write`, generar `MP_X_API_KEY`, `MP_X_API_SECRET`, `MP_X_ACCESS_TOKEN`, `MP_X_ACCESS_SECRET` en `wp-config.php` y activar el flag de *contenido sensible* en la cuenta de X.
+- [ ] **Telegram (Canal propio / Outreach):** crear bot con `@BotFather`, agregarlo como admin del canal y configurar `MP_TG_CHANNEL_BOT_TOKEN` y `MP_TG_CHANNEL_ID` en `wp-config.php`.
+- [ ] **Mercado Pago (Cobros Vendors):** validar `MP_BILLING_ACCESS_TOKEN` en `wp-config.php` y probar webhook `/wp-json/mp/v1/billing/mp-webhook`.
+- [ ] **Rol Socio / Colaborador:** crear el rol y asignar las capacidades granulares (`mp_manage_messaging`, `mp_manage_billing`, `mp_manage_payouts`, `mp_manage_campaigns`, más `mp_view_platform_readonly` donde aplique).
+
 ### 1. Frontend & UX (`topclass-client`)
 - [ ] Filtros en Desktop y Mobile + barra `ActiveFiltersBar`.
 - [ ] Alineación de Header, Search, Tabs y grilla (`px-3` en mobile, sin padding lateral extra en desktop).
 - [ ] Contenedor de **Moods** alineado y desplegando correctamente.
 - [ ] Home: **Moods**, **Hero Banners**, categorías y carga liviana (`?view=card`).
 - [ ] Perfil (`/modelo/[slug]`): galería pública (watermark en modal), contenido privado, comentarios alineados y **Related Providers (7 ítems)**.
+- [ ] SEO automatizado: validar `SEO Global` en `Plataforma → Configuración`, override per-vendor en `Promo / Redes`, `canonical`, JSON-LD, `/sitemap.xml` dinámico (sin `pending`/ocultas) y `/robots.txt` (`noindex` en `dev.*`).
 
 ### 2. Checkout, Contenido Privado & V°B° (`tc-commerce` + `tc-aws-media-manager`)
 - [ ] Compra de contenido privado vía Mercado Pago + creación automática de cuenta y cambio de clave.
