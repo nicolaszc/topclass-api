@@ -69,6 +69,47 @@
 
 ---
 
+## Checklist de Prueba Global (QA Pre-Producción)
+
+*Listado consolidado para validar en una sola pasada end-to-end todo lo desarrollado antes del lanzamiento / migración.*
+
+### 1. Frontend & UX (`topclass-client`)
+- [ ] Filtros en Desktop y Mobile + barra `ActiveFiltersBar`.
+- [ ] Alineación de Header, Search, Tabs y grilla (`px-3` en mobile, sin padding lateral extra en desktop).
+- [ ] Contenedor de **Moods** alineado y desplegando correctamente.
+- [ ] Home: **Moods**, **Hero Banners**, categorías y carga liviana (`?view=card`).
+- [ ] Perfil (`/modelo/[slug]`): galería pública (watermark en modal), contenido privado, comentarios alineados y **Related Providers (7 ítems)**.
+
+### 2. Checkout, Contenido Privado & V°B° (`tc-commerce` + `tc-aws-media-manager`)
+- [ ] Compra de contenido privado vía Mercado Pago + creación automática de cuenta y cambio de clave.
+- [ ] Desbloqueo y reproducción correcta de contenido privado post-pago.
+- [ ] Compra de servicio presencial + flujo simétrico de V°B° / disputa con subida y descarga privada de evidencia.
+- [ ] Login, registro y gestión de perfil de cliente desde el frontend.
+
+### 3. Plataforma, SMTP, Salud & Alertas (`tc-site-config`)
+- [ ] Menú **`Plataforma → Configuración`**: branding, colores, CSS/JS custom y Google Maps API Key.
+- [ ] Configuración SMTP y envío real de **correo de prueba**.
+- [ ] Health monitor y notificación de fallos de correo (`wp_mail_failed`).
+- [ ] Alertas push al admin (Telegram / CallMeBot) y recordatorios de vencimientos de infraestructura.
+- [ ] Ocultamiento de vendors (`hidden slugs`) — oculta del API público sin borrar el perfil.
+
+### 4. Categorías, Moods & Banners (`tc-providers-data` + `tc-moods-banners`)
+- [ ] Gestión de categorías de providers en WP Admin.
+- [ ] Gestión de Moods y Hero Banners + columnas visibles en el listado de usuarios.
+- [ ] Tabs de productos en WP Admin (`Contenido` vs `Publicados`).
+
+### 5. Mensajería & Cobros Vendors (`tc-messaging` + `tc-billing`)
+- [ ] Activación de **`Messaging & Templates`** y **`Vendor Billing`** en `api-dev`.
+- [ ] CRUD de plantillas en **`Mensajes`**, categorías jerárquicas (`Pagos` / `Comunicaciones`), inserción de placeholders y vista **`Historial de envíos`**.
+- [ ] **`Plataforma → Cobros Vendors`**: configuración global (fee CLP, días recordatorio, días aplazamiento, multa, plantillas, auto-email), 4 KPIs, filtros y tabla coloreada.
+- [ ] Vista detalle por vendor: fecha primer pago, fee personalizado, **repeater** de costos adicionales, **cuotas recurrentes** (verificar traslado automático al siguiente ciclo), pago manual, envío Email y link WhatsApp prellenado con registro en log.
+- [ ] Pestaña **`Pago`** en perfil de vendor: card desglosada, banner de aviso en WP Admin, botón **Pagar con Mercado Pago** (`MP_BILLING_ACCESS_TOKEN` en `wp-config.php`) + webhook `/wp-json/mp/v1/billing/mp-webhook`.
+- [ ] Botón **Solicitar aplazamiento** (+N días): advertencia explícita, multa inmediata, máx. 1 vez por ciclo y retorno al día original el mes siguiente.
+- [ ] Cron diario (`mp_billing_daily_check`): dispara recordatorio y aviso de cuenta vencida sin duplicar envíos.
+- [ ] Permisos granulares (`mp_manage_messaging`, `mp_manage_billing`, `mp_manage_campaigns`) verificados para el futuro rol **Socio / Colaborador**.
+
+---
+
 ## Backlog — Ideas por Madurar
 
 *Ideas y mejoras potenciales que aún no forman parte de un hito definido, registradas para evaluar y priorizar más adelante.*

@@ -12,13 +12,22 @@ add_action('admin_enqueue_scripts', 'mp_site_config_enqueue_admin_assets');
  */
 function mp_site_config_register_admin_page() {
     add_menu_page(
-        'Configuración del Sitio',
-        'Config. del Sitio',
+        'Plataforma',
+        'Plataforma',
         'manage_options',
         'mp-site-config',
         'mp_site_config_render_admin_page',
-        'dashicons-admin-appearance',
-        59
+        'dashicons-admin-generic',
+        58
+    );
+
+    add_submenu_page(
+        'mp-site-config',
+        'Configuración del Sitio',
+        'Configuración',
+        'manage_options',
+        'mp-site-config',
+        'mp_site_config_render_admin_page'
     );
 }
 
