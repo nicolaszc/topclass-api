@@ -22,5 +22,6 @@ require_once MP_SITE_CONFIG_PATH . 'includes/rest-api.php';
 require_once MP_SITE_CONFIG_PATH . 'includes/dependencies.php';
 
 if (is_admin()) {
+    require_once MP_SITE_CONFIG_PATH . 'includes/health-monitor.php';
     require_once MP_SITE_CONFIG_PATH . 'includes/admin-config.php';
 }

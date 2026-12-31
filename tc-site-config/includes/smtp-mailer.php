@@ -4,6 +4,10 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+if (!defined('MP_SITE_MAIL_FAILURE_OPTION')) {
+    define('MP_SITE_MAIL_FAILURE_OPTION', 'mp_site_last_mail_failure');
+}
+
 /**
  * Returns SMTP configuration sourced exclusively from wp-config.php constants.
  * No credentials are ever stored in the database.
@@ -110,13 +114,48 @@ function mp_site_filter_mail_from_name($original) {
 add_filter('wp_mail_from_name', 'mp_site_filter_mail_from_name', 20);
 
 /**
- * Captures the most recent wp_mail failure message for admin test diagnostics.
+ * Returns the most recent persisted wp_mail failure, or null when healthy.
+ *
+ * @return array{at: string, message: string}|null
+ */
+function mp_site_get_last_mail_failure() {
+    $stored = get_option(MP_SITE_MAIL_FAILURE_OPTION, null);
+    if (!is_array($stored) || empty($stored['message'])) {
+        return null;
+    }
+
+    return array(
+        'at'      => isset($stored['at']) ? (string) $stored['at'] : '',
+        'message' => (string) $stored['message'],
+    );
+}
+
+/**
+ * Clears the persisted wp_mail failure flag.
+ */
+function mp_site_clear_mail_failure() {
+    delete_option(MP_SITE_MAIL_FAILURE_OPTION);
+}
+add_action('wp_mail_succeeded', 'mp_site_clear_mail_failure');
+
+/**
+ * Captures the most recent wp_mail failure message for admin test diagnostics
+ * and persists it so the global health monitor surfaces delivery outages.
  *
  * @param WP_Error $wp_error Error reported by wp_mail.
  */
 function mp_site_capture_mail_error($wp_error) {
     if ($wp_error instanceof WP_Error) {
-        $GLOBALS['mp_site_last_mail_error'] = $wp_error->get_error_message();
+        $message                            = (string) $wp_error->get_error_message();
+        $GLOBALS['mp_site_last_mail_error'] = $message;
+        update_option(
+            MP_SITE_MAIL_FAILURE_OPTION,
+            array(
+                'at'      => gmdate('c'),
+                'message' => $message,
+            ),
+            false
+        );
     }
 }
 add_action('wp_mail_failed', 'mp_site_capture_mail_error');
@@ -166,6 +205,8 @@ function mp_site_send_test_email($to_email) {
             'error' => $error !== '' ? $error : 'wp_mail() devolvió false sin detalle.',
         );
     }
+
+    mp_site_clear_mail_failure();
 
     return array(
         'ok'    => true,

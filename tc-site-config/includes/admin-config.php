@@ -71,6 +71,14 @@ function mp_site_config_render_admin_page() {
                 'type'    => 'success',
                 'message' => 'Configuración restaurada a los valores por defecto.',
             );
+        } elseif (isset($_POST['mp_site_config_clear_mail_error']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
+            if (function_exists('mp_site_clear_mail_failure')) {
+                mp_site_clear_mail_failure();
+            }
+            $notice = array(
+                'type'    => 'success',
+                'message' => 'Alerta de error de correo descartada.',
+            );
         } elseif (isset($_POST['mp_site_config_test_email']) && check_admin_referer('mp_site_config_save_action', 'mp_site_config_save_nonce')) {
             $test_to = isset($_POST['mp_smtp_test_to']) ? sanitize_email((string) wp_unslash($_POST['mp_smtp_test_to'])) : '';
             $result  = function_exists('mp_site_send_test_email')
@@ -134,6 +142,10 @@ function mp_site_config_render_admin_page() {
         $known_slugs[] = sanitize_title($u->user_nicename !== '' ? $u->user_nicename : $u->user_login);
     }
     $extra_hidden_slugs = array_values(array_diff($hidden_slugs, $known_slugs));
+    $health             = function_exists('mp_site_health_get_report') ? mp_site_health_get_report() : null;
+    $health_errors      = $health ? (int) $health['counts']['error'] : 0;
+    $health_warnings    = $health ? (int) $health['counts']['warning'] : 0;
+    $health_issues      = $health ? (int) $health['counts']['issues'] : 0;
     ?>
     <div class="wrap mp-cfg-wrap">
         <h1>Configuración del Sitio</h1>
@@ -306,6 +318,9 @@ function mp_site_config_render_admin_page() {
             <button type="button" class="mp-cfg-tab-btn" data-tab="animations">Animaciones de Fondo</button>
             <button type="button" class="mp-cfg-tab-btn" data-tab="emergency">
                 CSS, JS y Hotfix<?php if ($hidden_count > 0) : ?><span class="mp-cfg-badge"><?php echo esc_html((string) $hidden_count); ?></span><?php endif; ?>
+            </button>
+            <button type="button" class="mp-cfg-tab-btn" data-tab="health">
+                Salud del Sistema<?php if ($health_issues > 0) : ?><span class="mp-cfg-badge" style="background:<?php echo $health_errors > 0 ? '#dc2626' : '#d97706'; ?>;"><?php echo esc_html((string) $health_issues); ?></span><?php else : ?><span class="mp-cfg-badge" style="background:#16a34a;">OK</span><?php endif; ?>
             </button>
         </nav>
 
@@ -927,6 +942,93 @@ function mp_site_config_render_admin_page() {
                 </div>
             </div>
 
+            <!-- TAB 7: SALUD DEL SISTEMA -->
+            <div class="mp-cfg-panel" data-panel="health">
+                <?php if ($health !== null) : ?>
+                    <?php
+                    $status_badge = function ($status) {
+                        if ($status === 'error') {
+                            return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;">Error</span>';
+                        }
+                        if ($status === 'warning') {
+                            return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">Advertencia</span>';
+                        }
+                        return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#dcfce7;color:#166534;border:1px solid #86efac;">OK</span>';
+                    };
+                    ?>
+                    <div class="mp-cfg-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                        <div style="font-size:13px;line-height:1.7;">
+                            <strong>Resumen:</strong>
+                            <span style="color:#991b1b;font-weight:600;margin-left:6px;"><?php echo esc_html((string) $health['counts']['error']); ?> error(es)</span> ·
+                            <span style="color:#92400e;font-weight:600;"><?php echo esc_html((string) $health['counts']['warning']); ?> advertencia(s)</span> ·
+                            <span style="color:#166534;font-weight:600;"><?php echo esc_html((string) $health['counts']['ok']); ?> OK</span>
+                            <br />
+                            <span style="color:#50575e;font-size:12px;">
+                                PHP <code><?php echo esc_html($health['environment']['php']); ?></code> ·
+                                WordPress <code><?php echo esc_html($health['environment']['wordpress']); ?></code> ·
+                                WooCommerce <code><?php echo esc_html($health['environment']['woocommerce']); ?></code>
+                            </span>
+                        </div>
+                        <?php if (!empty($health['mailFailure'])) : ?>
+                            <button type="submit" name="mp_site_config_clear_mail_error" value="1" class="button">
+                                Descartar error de correo
+                            </button>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mp-cfg-card" style="margin-bottom:16px;">
+                        <h3>Plugins propios</h3>
+                        <table class="widefat striped">
+                            <thead>
+                                <tr>
+                                    <th style="width:22%;">Plugin</th>
+                                    <th style="width:10%;">Versión</th>
+                                    <th style="width:13%;">Estado</th>
+                                    <th style="width:13%;">Rutas REST</th>
+                                    <th>Detalle / Motivo</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($health['ownPlugins'] as $row) : ?>
+                                    <tr>
+                                        <td>
+                                            <strong><?php echo esc_html($row['label']); ?></strong><br />
+                                            <code style="font-size:11px;color:#646970;"><?php echo esc_html($row['file']); ?></code>
+                                        </td>
+                                        <td><?php echo esc_html($row['version']); ?></td>
+                                        <td><?php echo $status_badge($row['status']); ?></td>
+                                        <td><code><?php echo esc_html($row['routes']); ?></code></td>
+                                        <td><?php echo esc_html($row['detail']); ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="mp-cfg-card">
+                        <h3>Servicios y Dependencias</h3>
+                        <table class="widefat striped">
+                            <thead>
+                                <tr>
+                                    <th style="width:30%;">Servicio / Dependencia</th>
+                                    <th style="width:13%;">Estado</th>
+                                    <th>Detalle / Motivo</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($health['services'] as $row) : ?>
+                                    <tr>
+                                        <td><strong><?php echo esc_html($row['label']); ?></strong></td>
+                                        <td><?php echo $status_badge($row['status']); ?></td>
+                                        <td><?php echo esc_html($row['detail']); ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+
             <div class="mp-cfg-actions">
                 <button type="submit" name="mp_site_config_save" class="button button-primary button-large">
                     Guardar configuración
@@ -944,16 +1046,28 @@ function mp_site_config_render_admin_page() {
 
     <script>
     (function () {
-        // Tab switcher
+        // Tab switcher (supports ?tab=... deep links from WP Admin health notices)
         var tabBtns = document.querySelectorAll('.mp-cfg-tab-btn');
         var panels = document.querySelectorAll('.mp-cfg-panel');
+        function activateTab(target) {
+            var matched = false;
+            tabBtns.forEach(function (b) {
+                var active = b.getAttribute('data-tab') === target;
+                if (active) matched = true;
+                b.classList.toggle('is-active', active);
+            });
+            if (!matched) return;
+            panels.forEach(function (p) { p.classList.toggle('is-active', p.getAttribute('data-panel') === target); });
+        }
         tabBtns.forEach(function (btn) {
             btn.addEventListener('click', function () {
-                var target = btn.getAttribute('data-tab');
-                tabBtns.forEach(function (b) { b.classList.toggle('is-active', b === btn); });
-                panels.forEach(function (p) { p.classList.toggle('is-active', p.getAttribute('data-panel') === target); });
+                activateTab(btn.getAttribute('data-tab'));
             });
         });
+        var initialTab = new URLSearchParams(window.location.search).get('tab');
+        if (initialTab) {
+            activateTab(initialTab);
+        }
 
         // Color picker <-> text input sync (preserves rgba strings when typing manually)
         function toHex(str) {
