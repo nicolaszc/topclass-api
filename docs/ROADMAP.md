@@ -157,3 +157,4 @@
 
 - [x] Sistema de mensajería a los vendors (implementado en `tc-messaging` + `tc-campaigns`).
 - [ ] Takeover progresivo de resultados + tabla comparativa + asistente virtual IA (≤3 resultados, con reglas configurables desde admin).
+- [ ] API CRUD privada de **Backlog** (`/wp-json/mp/v1/backlog`) + estado **`REVIEW`** + notas de revisión + aviso por **WhatsApp** con la tarea o el conjunto de tareas listas para revisión en local.

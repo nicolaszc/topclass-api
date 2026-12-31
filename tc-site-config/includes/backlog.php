@@ -28,6 +28,14 @@ function mp_site_get_backlog_statuses() {
 function mp_site_get_initial_backlog_seed() {
     return array(
         array(
+            'id'            => 'seed-backlog-crud-wa-review',
+            'title'         => 'API CRUD de Backlog + estado REVIEW + aviso WhatsApp agrupado',
+            'description'   => 'Exponer endpoint REST privado /wp-json/mp/v1/backlog (GET/POST/PATCH/DELETE con secret header) para que Finn gestione tareas directamente. Sumar estado REVIEW + notas de revisión y disparar notificación por WhatsApp (CallMeBot / mp_site_send_admin_alert) con la tarea o el listado consolidado cuando varias pasan a REVIEW.',
+            'status'        => 'TODO',
+            'estimatedTime' => '2-3h',
+            'estimatedDate' => '2027-01-01',
+        ),
+        array(
             'id'            => 'seed-progressive-takeover-ai',
             'title'         => 'Takeover Progresivo + Comparativa + Asistente Virtual IA (<=3 resultados)',
             'description'   => 'A medida que el usuario filtra y bajan los resultados, las cards crecen de forma progresiva y animada mostrando más datos del perfil según cortes configurables en admin (cantidad de tramos, umbrales y campos visibles por tramo). Al llegar a <=3 resultados, se dispara un takeover dramático a pantalla completa con: (1) cards expandidas con información detallada, (2) tabla comparativa estilo planes SaaS marcando atributos de cada opción, y (3) asistente virtual tipo chat (no humanizado, tono cercano y empático) que recomienda sin forzar la decisión y guía a la conversión final (compra, reserva o contacto). Impacto diferencial especialmente en Zervired.',
