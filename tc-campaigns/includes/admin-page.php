@@ -409,21 +409,48 @@ function mp_campaigns_render_campaigns_tab() {
     $types     = mp_campaigns_get_types();
     $templates = function_exists('mp_messaging_get_templates') ? mp_messaging_get_templates(array('limit' => 200)) : array();
 
-    $x_ok  = mp_campaigns_x_is_configured();
-    $tg_ok = mp_campaigns_tg_channel_is_configured();
+    $x_ok        = mp_campaigns_x_is_configured();
+    $x_mode      = function_exists('mp_campaigns_x_get_auth_mode') ? mp_campaigns_x_get_auth_mode() : '';
+    $x_cfg       = mp_campaigns_get_x_config();
+    $x_has_cid   = !empty($x_cfg['client_id']);
+    $x_callback  = function_exists('mp_campaigns_get_x_oauth2_redirect_uri') ? mp_campaigns_get_x_oauth2_redirect_uri() : '';
+    $tg_ok       = mp_campaigns_tg_channel_is_configured();
 
     $e_channels = $editing ? (json_decode((string) $editing->channels_json, true) ?: array('x')) : array('x');
     $e_times    = $editing ? (json_decode((string) $editing->schedule_times_json, true) ?: array('09:00')) : array('09:00', '18:00');
     $e_seq      = $editing ? (json_decode((string) $editing->sequence_json, true) ?: array()) : array();
+    $x_label    = $x_mode === 'oauth2' ? 'Conectada (OAuth 2.0)' : ($x_mode === 'oauth1' ? 'Conectada (OAuth 1.0a)' : ($x_has_cid ? 'Pendiente autorizar OAuth 2.0' : 'Faltan claves MP_X_* en wp-config.php'));
     ?>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
         <span style="padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;<?php echo $x_ok ? 'background:#dcfce7;color:#166534;' : 'background:#fef3c7;color:#92400e;'; ?>">
-            X API v2: <?php echo $x_ok ? 'Conectada' : 'Faltan claves MP_X_* en wp-config.php'; ?>
+            X API v2: <?php echo esc_html($x_label); ?>
         </span>
         <span style="padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;<?php echo $tg_ok ? 'background:#dcfce7;color:#166534;' : 'background:#fef3c7;color:#92400e;'; ?>">
             Canal Telegram: <?php echo $tg_ok ? 'Conectado' : 'Falta MP_TG_CHANNEL_* (opcional)'; ?>
         </span>
+
+        <?php if ($x_has_cid) : ?>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline;">
+                <input type="hidden" name="action" value="mp_campaigns_x_oauth_start" />
+                <?php wp_nonce_field('mp_campaigns_x_oauth_start', 'mp_x_oauth_nonce'); ?>
+                <button type="submit" class="button button-small <?php echo $x_mode === 'oauth2' ? '' : 'button-primary'; ?>">
+                    <?php echo $x_mode === 'oauth2' ? 'Reconectar X (OAuth 2.0)' : 'Conectar cuenta de X (OAuth 2.0)'; ?>
+                </button>
+            </form>
+            <?php if ($x_mode === 'oauth2') : ?>
+                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline;" onsubmit="return confirm('¿Desconectar la cuenta de X?');">
+                    <input type="hidden" name="action" value="mp_campaigns_x_oauth_disconnect" />
+                    <?php wp_nonce_field('mp_campaigns_x_oauth_disconnect', 'mp_x_disc_nonce'); ?>
+                    <button type="submit" class="button button-small">Desconectar X</button>
+                </form>
+            <?php endif; ?>
+        <?php endif; ?>
     </div>
+    <?php if ($x_callback !== '' && ($x_has_cid || !$x_ok)) : ?>
+        <p class="description" style="margin:-8px 0 14px;">
+            Callback URI OAuth 2.0 para pegar en X Developer Portal: <code><?php echo esc_html($x_callback); ?></code>
+        </p>
+    <?php endif; ?>
 
     <details <?php echo $editing || empty($campaigns) ? 'open' : ''; ?> style="margin-bottom:18px;background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:14px 16px;">
         <summary style="cursor:pointer;font-weight:700;font-size:14px;">

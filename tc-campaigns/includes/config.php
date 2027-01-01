@@ -5,15 +5,28 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * Returns X (Twitter) OAuth 1.0a credentials strictly from wp-config.php.
+ * Returns X (Twitter) OAuth 2.0 & legacy OAuth 1.0a credentials strictly from wp-config.php.
  */
 function mp_campaigns_get_x_config() {
     return array(
-        'api_key'       => defined('MP_X_API_KEY') ? trim((string) MP_X_API_KEY) : '',
-        'api_secret'    => defined('MP_X_API_SECRET') ? trim((string) MP_X_API_SECRET) : '',
-        'access_token'  => defined('MP_X_ACCESS_TOKEN') ? trim((string) MP_X_ACCESS_TOKEN) : '',
-        'access_secret' => defined('MP_X_ACCESS_SECRET') ? trim((string) MP_X_ACCESS_SECRET) : '',
+        // OAuth 2.0 User Context (PKCE — required for X apps created after Dec 1, 2026)
+        'client_id'            => defined('MP_X_CLIENT_ID') ? trim((string) MP_X_CLIENT_ID) : '',
+        'client_secret'        => defined('MP_X_CLIENT_SECRET') ? trim((string) MP_X_CLIENT_SECRET) : '',
+        'oauth2_access_token'  => defined('MP_X_OAUTH2_ACCESS_TOKEN') ? trim((string) MP_X_OAUTH2_ACCESS_TOKEN) : '',
+        'oauth2_refresh_token' => defined('MP_X_OAUTH2_REFRESH_TOKEN') ? trim((string) MP_X_OAUTH2_REFRESH_TOKEN) : '',
+        // Legacy OAuth 1.0a (backwards compatibility)
+        'api_key'              => defined('MP_X_API_KEY') ? trim((string) MP_X_API_KEY) : '',
+        'api_secret'           => defined('MP_X_API_SECRET') ? trim((string) MP_X_API_SECRET) : '',
+        'access_token'         => defined('MP_X_ACCESS_TOKEN') ? trim((string) MP_X_ACCESS_TOKEN) : '',
+        'access_secret'        => defined('MP_X_ACCESS_SECRET') ? trim((string) MP_X_ACCESS_SECRET) : '',
     );
+}
+
+/**
+ * Returns the exact OAuth 2.0 Callback / Redirect URI to register in X Developer Portal.
+ */
+function mp_campaigns_get_x_oauth2_redirect_uri() {
+    return admin_url('admin-post.php?action=mp_campaigns_x_oauth_callback');
 }
 
 /**

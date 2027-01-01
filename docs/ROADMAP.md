@@ -85,7 +85,7 @@
 *Listado consolidado para validar en una sola pasada end-to-end todo lo desarrollado antes del lanzamiento / migración.*
 
 ### 0. Permisos y credenciales por canal (hacer justo antes de iniciar pruebas)
-- [ ] **X (Twitter) API OAuth 1.0a:** crear app con permisos `Read and write`, generar `MP_X_API_KEY`, `MP_X_API_SECRET`, `MP_X_ACCESS_TOKEN`, `MP_X_ACCESS_SECRET` en `wp-config.php` y activar el flag de *contenido sensible* en la cuenta de X.
+- [ ] **X (Twitter) API OAuth 2.0 PKCE:** definir `MP_X_CLIENT_ID` y `MP_X_CLIENT_SECRET` en `wp-config.php`, registrar Callback URI `https://api-dev.topclassclub.com/wp-admin/admin-post.php?action=mp_campaigns_x_oauth_callback`, pulsar **Conectar cuenta de X (OAuth 2.0)** en `Campañas` (scopes `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access`) y activar el flag de *contenido sensible* en la cuenta de X. *(Compatible también con apps antiguas OAuth 1.0a).*
 - [ ] **Telegram (Canal propio / Outreach):** crear bot con `@BotFather`, agregarlo como admin del canal y configurar `MP_TG_CHANNEL_BOT_TOKEN` y `MP_TG_CHANNEL_ID` en `wp-config.php`.
 - [ ] **Mercado Pago (Cobros Vendors):** validar `MP_BILLING_ACCESS_TOKEN` en `wp-config.php` y probar webhook `/wp-json/mp/v1/billing/mp-webhook`.
 - [ ] **Rol Socio / Colaborador:** crear el rol y asignar las capacidades granulares (`mp_manage_messaging`, `mp_manage_billing`, `mp_manage_payouts`, `mp_manage_campaigns`, más `mp_view_platform_readonly` donde aplique).

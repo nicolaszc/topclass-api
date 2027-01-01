@@ -81,11 +81,12 @@ La plataforma ya no es un directorio plano: es un **ecosistema vertical completo
 // Frontend URL
 define('MP_FRONTEND_URL', 'https://dev.topclassclub.com');
 
-// X (Twitter) API OAuth 1.0a (permisos: Read and Write + flag contenido sensible en la cuenta)
-define('MP_X_API_KEY', 'TU_API_KEY');
-define('MP_X_API_SECRET', 'TU_API_SECRET');
-define('MP_X_ACCESS_TOKEN', 'TU_ACCESS_TOKEN');
-define('MP_X_ACCESS_SECRET', 'TU_ACCESS_SECRET');
+// X (Twitter) API OAuth 2.0 PKCE (recomendado para apps creadas desde dic 2026)
+// Callback URI en X Developer Portal:
+// https://api-dev.topclassclub.com/wp-admin/admin-post.php?action=mp_campaigns_x_oauth_callback
+define('MP_X_CLIENT_ID', 'TU_CLIENT_ID');
+define('MP_X_CLIENT_SECRET', 'TU_CLIENT_SECRET');
+// (Opcional) Si tu app es antigua y aún usa OAuth 1.0a, se mantienen MP_X_API_KEY / MP_X_API_SECRET / MP_X_ACCESS_TOKEN / MP_X_ACCESS_SECRET.
 
 // Telegram Canal Propio (Campañas)
 define('MP_TG_CHANNEL_BOT_TOKEN', 'TU_BOT_TOKEN');
